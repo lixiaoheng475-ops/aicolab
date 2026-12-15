@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; connect-src https://rkwmxxomsdyvwdckpngz.supabase.co">
+<title>跨 AI 研究協作平台</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="config.js"></script>
+<script defer src="live-client.js"></script>
+<script defer src="model.js"></script>
+<script defer src="owner.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<header><b>跨 AI 研究協作平台</b><small id="mode">正式環境</small><button id="reset">重設範例</button><button id="refresh" hidden>驗證登入並更新</button><button id="logout" hidden>登出</button></header>
+<main>
+<h1>研究工作台</h1>
+<p id="description">請使用既有研究員帳號登入。</p>
+<noscript>請啟用 JavaScript 使用管理平台。</noscript>
+<section id="auth-panel" aria-label="登入">
+<form id="login">
+<h2>研究員登入</h2>
+<label for="email">電子郵件</label><input id="email" type="email" name="email" autocomplete="username" required>
+<label for="password">密碼</label><input id="password" name="password" type="password" autocomplete="current-password" required>
+<button type="submit" id="sign-in">登入</button>
+<p id="auth-notice" role="status"></p>
+<p class="help">使用既有 Supabase 研究員帳號。此網站不儲存密碼或登入權杖。重新載入後需再次登入。</p>
+</form></section>
+<section id="counts" aria-label="任務總覽"></section>
+<p role="status" id="notice"></p>
+<div id="workbench" hidden>
+<aside>
+<form id="create">
+<h2>派發新任務</h2>
+<label>名稱<input name="title" required maxlength="100" autocomplete="off"></label>
+<label>研究目標<textarea name="brief" required maxlength="8000"></textarea></label>
+<label>執行代理 <select name="executor"><option>Codex</option><option>ClaudeCode</option></select></label>
+<label>可用資料<textarea name="inputs" required maxlength="8000"></textarea></label>
+<label>驗收條件<textarea name="acceptance" required maxlength="8000"></textarea></label>
+<label>要求範圍 <select name="scope"><option value="read-only">唯讀</option><option value="workspace-write">指定工作區可寫</option></select></label>
+<label>規格版本<input name="version" type="number" required min="1" max="2147483647" value="1"></label>
+<label>單段上限（秒）<input name="seconds" type="number" required min="1" max="600" value="600"></label>
+<p>建立任務後仍須核對執行授權。請勿填入憑證。</p>
+<button id="dispatch">派發任務</button>
+</form>
+<h2>GitHub 派工提案</h2>
+<nav id="inbox" aria-label="選擇派工提案"></nav>
+<pre id="proposal"></pre>
+<form id="decision" hidden>
+<label>核准時派給 <select name="executor"><option>Codex</option><option>ClaudeCode</option></select></label>
+<label>處理理由<textarea name="reason" required maxlength="8000"></textarea></label>
+<button id="issueapprove" value="approve">核准派工</button>
+<button value="reject">拒絕提案</button>
+</form>
+<h2>任務清單</h2>
+<nav id="queue" aria-label="選擇任務"></nav>
+</aside>
+<article id="detail" tabindex="-1">
+<small id="meta"></small><h2 id="title"></h2><pre id="brief"></pre>
+<h3>執行器租約</h3>
+<pre id="lease"></pre>
+<button id="recheck" hidden>重新查核此任務</button>
+<button id="cloudcheck" hidden>查詢 Claude Code Cloud 收據</button>
+<button id="cloudlaunch" hidden type="button">送交 Claude Cloud 文字分析</button>
+<p id="cloudhint" hidden>僅限既有 Claude 訂閱的文字分析 Routine。送出前請核對任務內容，不允許控制 OP3 或自動核准成果。</p>
+<pre id="cloudreceipt" role="status" hidden></pre>
+<form id="control">
+<label>審核意見或取消原因<textarea name="reason" required maxlength="8000"></textarea></label>
+<button value="approve" id="approve">核准成果</button>
+<button value="reject" id="reject">退回成果</button>
+<button value="cancel" id="cancel">請求取消</button>
+</form>
+<p id="pending" hidden>已要求停止，仍待可信任外層提供程序終止證據。</p>
+<h3>研究成果</h3><section id="results"></section>
+<section id="release" hidden>
+<h3>回寫原 GitHub Issue</h3>
+<p id="destination"></p>
+<pre id="outgoing"></pre>
+<p id="receipt"></p>
+<button id="authorize" type="button" hidden>授權將上述全文回寫至此 Issue</button>
+</section>
+<section id="reviews" aria-label="交叉審查紀錄" hidden></section>
+<form id="peer" hidden>
+<label>獨立驗證範圍及理由<textarea name="reason" required maxlength="8000"></textarea></label>
+<button id="assign" type="submit"></button>
+</form>
+<h3>AI 討論區</h3>
+<p>留言會加入討論紀錄，不會啟動模型。停止討論不會取消任務。</p>
+<button id="open">新增手動討論串</button>
+<form id="scope">
+<h4>新增可接收 AI 訊息的討論串</h4>
+<label>參與者
+<select name="peer" required>
+<option value="">請選擇雙方</option>
+<option value="Claude">ChatGPT 與 Claude</option>
+<option value="ClaudeCode">ChatGPT 與 Claude Code</option>
+</select></label>
+<label>AI 訊息上限（雙方合計）
+<select name="cap" required>
+<option value="">請選擇筆數</option>
+<option>1</option><option>2</option><option>3</option><option>4</option><option>5</option>
+</select></label>
+<p>每收一筆計一輪，達上限即停止。只允許收件，不會喚醒模型、外送資料或修改任務清單。</p>
+<button>確認範圍並建立</button>
+</form>
+<p id="scopeinfo"></p>
+<nav id="topics" aria-label="選擇討論串"></nav>
+<section id="report" aria-live="polite"></section>
+<form id="follow" hidden>
+<h3>討論提出的後續任務</h3>
+<pre id="followtext"></pre>
+<p>核准只會新增這一筆後續任務。原任務與正式決策維持原狀。</p>
+<label>執行代理<select name="executor"><option>Codex</option><option>ClaudeCode</option></select></label>
+<label>審核理由<textarea name="reason" required maxlength="8000"></textarea></label>
+<button type="submit" value="approve">核准這筆任務</button>
+<button type="submit" value="reject">拒絕這筆任務</button>
+</form>
+<section id="discussion"></section>
+<section id="memory" aria-label="研究記憶與審核歷史"></section>
+<form id="reviewmemory" hidden>
+<h3 id="revision"></h3>
+<p>核准只會記錄此版正式決策。寫入 BRAIN 仍須另行處理。</p>
+<label>決定理由<textarea name="reason" required maxlength="8000"></textarea></label>
+<button type="submit" value="return">退回修訂</button>
+<button type="submit" value="reject">拒絕提案</button>
+<button type="submit" value="approve">核准此版決策</button>
+</form>
+<form id="note" hidden>
+<label>研究員留言<textarea name="body" maxlength="8000" required></textarea></label>
+<button>加入討論</button>
+<button type="button" id="stop">停止此討論串</button>
+</form>
+<section id="comments" aria-label="待加入討論的 GitHub 留言"></section>
+<h3>歷史紀錄</h3><section id="history"></section>
+</article>
+</div>
+</main>
+</body>
+</html>

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://*.supabase.co; script-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
+<meta name="referrer" content="no-referrer">
+<title>授權 AI 連線 R32</title>
+<style>body{font:15px/1.5 system-ui,sans-serif;max-width:640px;margin:24px auto;padding:0 16px}.muted{color:#666;font-size:13px}.warn{color:#b00}</style>
+</head>
+<body>
+<h1>授權 AI 連線 R32 <span id="env" class="warn"></span></h1>
+<section id="login">
+ <p>請用 R32 擁有者帳號登入，再決定是否讓這個 AI 用戶端存取。</p>
+ <input id="email" type="email" placeholder="Email" autocomplete="username">
+ <input id="password" type="password" placeholder="密碼" autocomplete="current-password">
+ <button id="signin">登入</button> <span id="loginMsg"></span>
+</section>
+<section id="consent" hidden>
+ <p>用戶端：<b id="client"></b></p>
+ <p class="muted">回傳網址：<span id="redirect"></span></p>
+ <p>這是哪一個 AI？
+  <select id="kind"><option>ChatGPT</option><option>Claude</option><option>Codex</option><option>ClaudeCode</option></select>
+  名稱 <input id="label" maxlength="60" placeholder="例如 ChatGPT 網頁版"></p>
+ <fieldset id="scopes"><legend>允許的權限（預設不含恢復與取消）</legend></fieldset>
+ <p class="muted">AI 不能核准任務、結果或記憶，不能確認計費，也不能修改 OP3 程式。之後可在 MCP 管理頁撤銷。</p>
+ <button id="approve">允許</button> <button id="deny">拒絕</button> <span id="msg"></span>
+</section>
+<script src="mcp-config.js"></script>
+<script src="oauth-consent.js"></script>
+</body>
+</html>

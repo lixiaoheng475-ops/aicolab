@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://*.supabase.co; script-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
+<meta name="referrer" content="no-referrer">
+<title>R32 MCP 管理（擁有者）</title>
+<style>
+body{font:15px/1.5 system-ui,sans-serif;max-width:960px;margin:24px auto;padding:0 16px}
+section{border:1px solid #ccc;border-radius:8px;padding:12px 16px;margin:12px 0}
+.item{border-top:1px solid #eee;padding:8px 0}.muted{color:#666;font-size:13px}
+pre{white-space:pre-wrap;background:#f6f6f6;padding:8px;border-radius:6px}
+.key{font-family:monospace;background:#fff6d6;padding:8px;word-break:break-all}
+button{margin:2px 4px 2px 0}.env{font-weight:bold;color:#b00}
+</style>
+</head>
+<body>
+<h1>R32 MCP 管理 <span class="env" id="env"></span></h1>
+<p class="muted">只有擁有者（密碼登入）能核准任務、審核記憶與訊息、發放或撤銷 AI 憑證。AI 用戶端沒有任何核准權。</p>
+<section id="login">
+ <h2>登入</h2>
+ <input id="email" type="email" placeholder="Email" autocomplete="username">
+ <input id="password" type="password" placeholder="密碼" autocomplete="current-password">
+ <button id="signin">登入</button> <span id="loginMsg"></span>
+</section>
+<div id="app" hidden>
+ <p><button id="refresh">重新整理</button> <button id="signout">登出</button> <span id="msg"></span></p>
+ <section><h2>等待核准的 AI 任務</h2><div id="tasks"></div></section>
+ <section><h2>待審記憶</h2><div id="memory"></div></section>
+ <section><h2>待審討論訊息</h2><div id="messages"></div></section>
+ <section>
+  <h2>AI 用戶端憑證</h2>
+  <div>
+   <select id="kind"><option>Codex</option><option>ClaudeCode</option><option>Claude</option><option>ChatGPT</option></select>
+   <input id="label" placeholder="名稱，例如 筆電 Codex" maxlength="60">
+   <input id="days" type="number" min="1" max="365" value="90" style="width:5em"> 天
+   <button id="newKey">發放 API Key</button>
+  </div>
+  <fieldset id="scopes"><legend>權限（預設不含恢復與取消）</legend></fieldset>
+  <div id="newKeyOut"></div>
+  <div id="clients"></div>
+ </section>
+ <section><h2>最近 50 筆呼叫紀錄</h2><p class="muted" id="authfail"></p><div id="audit"></div></section>
+</div>
+<script src="mcp-config.js"></script>
+<script src="live-client.js"></script>
+<script src="mcp-admin.js"></script>
+</body>
+</html>
