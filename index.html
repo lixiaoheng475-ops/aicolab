@@ -11,6 +11,7 @@
 <script defer src="model.js"></script>
 <script defer src="owner.js"></script>
 <script defer src="app.js"></script>
+<script defer src="aicolab-tasks.js"></script>
 </head>
 <body>
 <header><b>跨 AI 研究協作平台</b><small id="mode">正式環境</small><button id="reset">重設範例</button><button id="refresh" hidden>驗證登入並更新</button><button id="logout" hidden>登出</button></header>
@@ -28,6 +29,20 @@
 <p class="help">使用既有 Supabase 研究員帳號。此網站不儲存密碼或登入權杖。重新載入後需再次登入。</p>
 </form></section>
 <section id="counts" aria-label="任務總覽"></section>
+<section id="aicolab" aria-label="AI 協作任務" hidden>
+<h2>AI 協作任務（AICOLAB）</h2>
+<p class="ac-muted">ChatGPT、Claude、Codex、Claude Code 經由 AICOLAB 寫入的任務、每輪回覆和結果都在這裡。AI 的內容是研究意見，要你審閱後才算決定。</p>
+<p><button id="ac-refresh" type="button">重新整理 AI 任務</button> <span id="ac-counts"></span></p>
+<p id="ac-msg" role="status"></p>
+<article class="ac-box"><h3>等你核准的 AI 任務</h3><section id="ac-approve" class="ac-stack"></section></article>
+<article class="ac-box"><h3>待審討論訊息</h3><section id="ac-messages" class="ac-stack"></section></article>
+<article class="ac-box"><h3>待審記憶</h3><section id="ac-memory" class="ac-stack"></section></article>
+<article class="ac-box ac-split">
+<nav id="ac-list" aria-label="選擇 AI 任務"></nav>
+<section id="ac-detail" class="ac-stack" aria-live="polite"></section>
+</article>
+<h2 class="ac-old">研究工作台（舊任務）</h2>
+</section>
 <p role="status" id="notice"></p>
 <div id="workbench" hidden>
 <aside>

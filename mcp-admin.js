@@ -29,7 +29,8 @@
     for (const x of inbox.tasks_awaiting_approval) {
       const d = el("div", undefined, "item");
       d.append(el("b", x.title), el("div", `${x.from}（${x.label}）建立 · 專案 ${x.project} · ${x.turns} 輪 · ${x.created_at}`, "muted"), el("pre", x.goal),
-        btn("核准執行", async () => { await rpc("r32_mcp_task_approve", { p_job: x.task_id }); await load(); }));
+        btn("核准執行", async () => { await rpc("r32_mcp_task_approve", { p_job: x.task_id }); await load(); }),
+        btn("不核准", async () => { if (confirm(`不核准「${x.title}」？這筆任務會改成已取消，不會執行。`)) { await rpc("r32_auto_cancel", { p_job: x.task_id }); await load(); } }));
       t.append(d);
     }
     // actions: [button label, p_action value]. Memory takes approved/returned/rejected; messages take accepted/rejected.

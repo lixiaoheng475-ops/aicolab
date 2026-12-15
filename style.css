@@ -49,3 +49,16 @@ button{margin:3px 0}
 #auth-notice{color:#97432e}button:disabled{opacity:.55;cursor:not-allowed}
 #workbench{display:grid}#counts article{min-height:88px}
 @media(max-width:740px){#auth-panel{padding:22px;margin:18px auto}#workbench{grid-template-columns:1fr}header{padding:14px 18px;gap:8px}header b{width:100%}}
+#aicolab{display:block;margin:18px 0 28px}
+#aicolab .ac-box{display:block;margin:12px 0}
+#aicolab .ac-stack{display:block;margin:0}
+#aicolab .ac-item{display:block;border:0;border-top:1px solid #dde5eb;border-radius:0;padding:12px 0}
+#aicolab .ac-item input{margin:8px 0}
+#aicolab .ac-split{display:grid;grid-template-columns:minmax(260px,32%) 1fr;gap:18px;align-items:start}
+#aicolab h4{margin:18px 0 4px}#aicolab h5{margin:14px 0 2px;font-size:15px}
+#aicolab .ac-muted,#aicolab small{color:#566b7b;font-size:13px}
+#aicolab .ac-flag{color:#7d3a24;font-weight:600}
+#aicolab .ac-no{background:#97432e}
+#aicolab details{margin:6px 0 12px}
+#aicolab .ac-old{margin-top:28px}
+@media(max-width:740px){#aicolab .ac-split{grid-template-columns:1fr}}
