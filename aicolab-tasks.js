@@ -1,7 +1,10 @@
 "use strict";
 // AICOLAB panel on the main page: tasks, rounds and results that AI clients wrote through
 // AICOLAB (collab_private.r32_auto_jobs), plus the owner's approvals and reviews.
-// Uses only existing owner-only RPCs. AI output shown here is research opinion, not a decision.
+// Uses only owner-only RPCs. AI output shown here is research opinion, not a decision.
+// 0032: settings and status (subscription usage pauses, queue stop), the shared protocol area,
+// per-task limits (time, Claude steps, token budget), retry of a stopped task, handoffs and the
+// research state. Every 0032 read fails soft, so before 0032 the page works as before.
 (() => {
   if (typeof client === "undefined" || !client) return;
   const api = client;
@@ -74,6 +77,213 @@
     return s;
   }
 
+  // ---------- 0032: limits per task ----------
+  const LIMIT_FIELDS = [
+    ["round_timeout_s", "每輪時間上限（秒，無程式庫）", 60, 1800],
+    ["repo_round_timeout_s", "每輪時間上限（秒，讀程式庫）", 60, 3600],
+    ["claude_max_steps", "Claude 每輪最多工具步數", 1, 100],
+    ["token_budget", "整個任務的 token 預算（空白 = 不設）", 10000, 2000000000]];
+  async function roundInfo(id) {
+    try { return await call("r32_auto_round_info", {p_job: id}); } catch (e) { return null; }
+  }
+  function fmtTime(t) {
+    if (!t) return "";
+    const d = new Date(t);
+    return isNaN(d) ? String(t) : d.toLocaleString("zh-TW", {hour12: false});
+  }
+  function limitsSummary(lim, turns) {
+    if (!lim) return "";
+    const longest = Math.round(turns * lim.repo_round_timeout_s / 60);
+    return "每輪上限 " + lim.round_timeout_s + " 秒（讀程式庫 " + lim.repo_round_timeout_s + " 秒）· Claude 每輪最多 " +
+      lim.claude_max_steps + " 步 · token 預算 " + (lim.token_budget ? lim.token_budget.toLocaleString() + "（已用 " +
+      Number(lim.tokens_used || 0).toLocaleString() + "）" : "不設（已用 " + Number(lim.tokens_used || 0).toLocaleString() + "）") +
+      " · " + turns + " 輪最長約 " + longest + " 分鐘";
+  }
+  function limitsEditor(box, id, info, turns) {
+    if (!info || !info.limits) return;
+    const lim = info.limits;
+    const summary = make("p", limitsSummary(lim, turns), "ac-muted");
+    const det = make("details");
+    det.append(make("summary", "調整這個任務的時間與預算"));
+    const inputs = {};
+    for (const [k, label, lo, hi] of LIMIT_FIELDS) {
+      const l = make("label", label + "（" + lo + "～" + hi + "）");
+      const i = make("input"); i.type = "number"; i.min = lo; i.max = hi;
+      i.value = lim[k] === null || lim[k] === undefined ? "" : lim[k];
+      inputs[k] = i; det.append(l, i);
+    }
+    det.append(button("儲存時間與預算", async () => {
+      const v = {};
+      for (const [k, label, lo, hi] of LIMIT_FIELDS) {
+        const raw = inputs[k].value.trim();
+        if (raw === "") { v[k] = null; continue; }
+        const n = Number(raw);
+        if (!Number.isInteger(n) || n < lo || n > hi) { say(label + " 要是 " + lo + "～" + hi + " 的整數。"); return; }
+        v[k] = n;
+      }
+      const r = await call("r32_auto_job_limits", {p_job: id, p_round_timeout_s: v.round_timeout_s,
+        p_repo_round_timeout_s: v.repo_round_timeout_s, p_claude_max_steps: v.claude_max_steps, p_token_budget: v.token_budget});
+      summary.textContent = limitsSummary(r, turns);
+      say("已儲存，下一輪開始生效。");
+    }));
+    box.append(summary, det);
+  }
+
+  // ---------- 0032: research state and handoffs ----------
+  const CATS = {user_decision: "你的決定", fact: "事實", hypothesis: "假設", rejected: "已排除", open: "待解問題"};
+  function renderState(box, id, st) {
+    if (!st || !Array.isArray(st.items)) return;
+    box.append(make("h4", "研究狀態（第 " + st.version + " 版，" + st.items.length + " 項）"));
+    for (const c of Object.keys(CATS)) {
+      const items = st.items.filter(x => x.category === c);
+      if (!items.length) continue;
+      box.append(make("h5", CATS[c] + "（" + items.length + "）"));
+      for (const x of items) {
+        const p = make("p", x.id + "：" + x.text);
+        if (x.evidence !== undefined && x.evidence !== null) p.append(make("small", "　證據：" + JSON.stringify(x.evidence), "ac-muted"));
+        if (c === "user_decision") p.append(" ", button("刪除", async () => {
+          if (!confirm("刪除你的決定 " + x.id + "？")) return;
+          await call("r32_auto_state_owner", {p_job: id, p_op: "remove", p_id: x.id, p_category: null, p_text: null});
+          await load("已刪除。", id);
+        }, "ac-no"));
+        box.append(p);
+      }
+    }
+    const t = make("textarea"); t.rows = 2; t.placeholder = "新增你的決定（AI 不能改或刪）";
+    box.append(t, button("新增我的決定", async () => {
+      if (!t.value.trim()) return;
+      await call("r32_auto_state_owner", {p_job: id, p_op: "add", p_id: null, p_category: "user_decision", p_text: t.value.trim()});
+      await load("已新增你的決定，下一輪 AI 會看到。", id);
+    }));
+  }
+  const HANDOFF = [["goal", "這輪處理的問題"], ["findings", "結果"], ["methods", "做了什麼"], ["derivations", "推導"],
+    ["evidence", "證據"], ["rejected", "已排除"], ["open", "未解問題"], ["conflicts", "和前面不同的地方"], ["next", "下一步"]];
+  const STATUS = {in_progress: "進行中", needs_owner_decision: "需要你決定", blocked: "卡住", ready_for_review: "可以審閱"};
+  function asText(v) { return typeof v === "string" ? v : JSON.stringify(v, null, 2); }
+  function renderHandoff(box, t) {
+    if (!t) return;
+    if (t.handoff) {
+      const d = make("details");
+      d.append(make("summary", "交接內容" + (t.handoff.status ? "（" + (STATUS[t.handoff.status] || t.handoff.status) + "）" : "")));
+      for (const [k, label] of HANDOFF) {
+        const v = t.handoff[k];
+        if (v === undefined || v === null || (Array.isArray(v) && !v.length)) continue;
+        d.append(make("b", label));
+        if (Array.isArray(v)) { const ul = make("ul"); for (const x of v) ul.append(make("li", asText(x))); d.append(ul); }
+        else d.append(make("pre", asText(v)));
+      }
+      box.append(d);
+    }
+    if (Array.isArray(t.state_delta_rejected) && t.state_delta_rejected.length)
+      box.append(make("small", "這輪有 " + t.state_delta_rejected.length + " 項狀態更新沒被接受：" +
+        t.state_delta_rejected.map(r => r.why).join("；"), "ac-muted"), make("br"));
+    if (t.usage) {
+      const u = t.usage;
+      box.append(make("small", "用量：" + (u.total_tokens === null || u.total_tokens === undefined ? "CLI 沒回報 token 數" :
+        Number(u.total_tokens).toLocaleString() + " tokens") + (u.duration_s ? " · " + u.duration_s + " 秒" : "") +
+        (u.tool_calls !== undefined ? " · 讀檔或搜尋 " + u.tool_calls + " 次" : ""), "ac-muted"), make("br"));
+    }
+  }
+
+  // ---------- 0032: settings and status ----------
+  async function renderSettings() {
+    const box = $("ac-settings");
+    if (!box) return;
+    let s;
+    try { s = await call("r32_auto_settings_get"); } catch (e) { box.replaceChildren(make("p", "讀取設定失敗" + failText(e), "ac-muted")); return; }
+    box.replaceChildren();
+    const has0032 = s && "codex_pause_until" in s;
+    box.append(make("p", "AI 只用你 ChatGPT 方案內含的 Codex 用量和 claude.ai 方案內含的 Claude Code 用量，不用 API 金鑰、不買額度、不付費。" +
+      "訂閱用量用完時，那個 AI 會自動暫停到重置時間，其他照常。", "ac-muted"));
+    if (s.quota_blocked) {
+      box.append(make("p", "整個佇列已停：上一輪遇到不明錯誤，要你確認後才會繼續。", "ac-flag"),
+        has0032 ? button("確認後解除佇列停止", async () => {
+          if (!confirm("解除佇列停止？停住的那個任務仍會停著，要另外按「重試這一輪」。")) return;
+          await call("r32_auto_unblock"); await load("已解除佇列停止。", selected);
+        }) : make("span", ""));
+    } else box.append(make("p", s.paused ? "全部任務已暫停。" : "佇列正常。"));
+    if (has0032) {
+      for (const [actor, until, why] of [["Codex", s.codex_pause_until, s.codex_pause_reason], ["ClaudeCode", s.claude_pause_until, s.claude_pause_reason]]) {
+        if (!until || new Date(until) <= new Date()) continue;
+        const p = make("p", (ACTORS[actor]) + " 訂閱用量已用完，暫停到 " + fmtTime(until) + "。" + (why ? "（" + why + "）" : ""), "ac-flag");
+        p.append(" ", button("現在恢復 " + ACTORS[actor], async () => {
+          if (!confirm("現在恢復 " + ACTORS[actor] + "？如果用量還沒重置，下一輪會再停一次。")) return;
+          await call("r32_auto_provider_resume", {p_actor: actor}); await load("已恢復。", selected);
+        }));
+        box.append(p);
+      }
+    }
+    box.append(make("p", "今天已用輪數：全部 " + s.reserved_total + "/" + s.daily_total + " · Codex " + s.reserved_codex + "/" +
+      s.codex_daily + " · Claude Code " + s.reserved_claude + "/" + s.claude_daily, "ac-muted"));
+    const det = make("details");
+    det.append(make("summary", "調整每日輪數"));
+    const fields = [["daily_total", "每天全部輪數"], ["codex_daily", "每天 Codex 輪數"], ["claude_daily", "每天 Claude Code 輪數"]];
+    const ins = {};
+    for (const [k, label] of fields) {
+      const i = make("input"); i.type = "number"; i.min = 0; i.value = s[k]; ins[k] = i;
+      det.append(make("label", label), i);
+    }
+    const pause = make("input"); pause.type = "checkbox"; pause.checked = !!s.paused;
+    const pl = make("label", " 暫停全部任務"); pl.prepend(pause);
+    det.append(pl, button("儲存每日輪數", async () => {
+      const v = fields.map(([k]) => Number(ins[k].value));
+      if (v.some(n => !Number.isInteger(n) || n < 0)) { say("輪數要是 0 以上的整數。"); return; }
+      await call("r32_auto_settings_set", {p_paused: pause.checked, p_total: v[0], p_codex: v[1], p_claude: v[2], p_poll: s.poll_seconds});
+      await load("已儲存每日輪數。", selected);
+    }));
+    box.append(det);
+  }
+
+  // ---------- 0032: shared protocol area ----------
+  const AIS = [["Codex", "Codex"], ["ClaudeCode", "Claude Code"], ["ChatGPT", "ChatGPT"], ["Claude", "Claude 網頁版"]];
+  function protocolForm(p) {
+    const f = make("article", undefined, "ac-item");
+    const code = make("input"); code.value = p ? p.code : ""; code.placeholder = "編號，三位數字，例如 005"; code.maxLength = 3;
+    if (p) code.disabled = true;
+    const title = make("input"); title.value = p ? p.title : ""; title.placeholder = "名稱";
+    const body = make("textarea"); body.rows = 10; body.value = p ? p.body : ""; body.placeholder = "內容（AI 每輪都會讀到）";
+    const prio = make("input"); prio.type = "number"; prio.value = p ? p.priority : 50;
+    const en = make("input"); en.type = "checkbox"; en.checked = p ? p.enabled : true;
+    const projects = make("input"); projects.value = p ? (p.scope_projects || []).join(", ") : ""; projects.placeholder = "只用在這些專案（逗號分隔，空白 = 全部）";
+    const ais = {};
+    const aiBox = make("p", "給哪些 AI（都不勾 = 全部）：");
+    for (const [k, label] of AIS) {
+      const c = make("input"); c.type = "checkbox"; c.checked = !!(p && (p.scope_ais || []).includes(k)); ais[k] = c;
+      const l = make("label", " " + label + "　"); l.prepend(c); aiBox.append(l);
+    }
+    const enl = make("label", " 啟用"); enl.prepend(en);
+    f.append(make("label", "編號"), code, make("label", "名稱"), title, make("label", "內容"), body,
+      make("label", "順序（數字小的先讀）"), prio, enl, make("label", "專案範圍"), projects, aiBox,
+      button("儲存協議", async () => {
+        if (!/^[0-9]{3}$/.test(code.value)) { say("編號要是三位數字。"); return; }
+        if (!title.value.trim() || !body.value.trim()) { say("名稱和內容都要填。"); return; }
+        const list = projects.value.split(",").map(x => x.trim()).filter(Boolean);
+        await call("r32_protocol_save", {p_code: code.value, p_title: title.value.trim(), p_body: body.value, p_enabled: en.checked,
+          p_scope_projects: list, p_scope_ais: AIS.map(([k]) => k).filter(k => ais[k].checked), p_priority: Number(prio.value) || 0});
+        await renderProtocols(); say("協議 " + code.value + " 已儲存，下一輪開始生效。");
+      }));
+    if (p) f.append(button("刪除這個協議", async () => {
+      if (!confirm("刪除協議 " + p.code + "「" + p.title + "」？刪除後 AI 不會再讀到。想暫時不用可以取消勾選「啟用」。")) return;
+      await call("r32_protocol_delete", {p_code: p.code}); await renderProtocols(); say("已刪除協議 " + p.code + "。");
+    }, "ac-no"));
+    return f;
+  }
+  async function renderProtocols() {
+    const box = $("ac-protocols");
+    if (!box) return;
+    let list;
+    try { list = await call("r32_protocols_list"); } catch (e) { box.replaceChildren(make("p", "協議區還沒啟用或讀取失敗" + failText(e), "ac-muted")); return; }
+    box.replaceChildren(make("p", "這裡的協議每一輪都會放進 Codex 和 Claude Code 的指示裡，也會在 ChatGPT、Claude 呼叫 AICOLAB 時讀到。", "ac-muted"));
+    for (const p of list || []) {
+      const d = make("details");
+      d.append(make("summary", p.code + " " + p.title + (p.enabled ? "" : "（未啟用）") +
+        ((p.scope_projects || []).length ? " · 專案 " + p.scope_projects.join(", ") : "") +
+        ((p.scope_ais || []).length ? " · " + p.scope_ais.join(", ") : "")), protocolForm(p));
+      box.append(d);
+    }
+    const add = make("details"); add.append(make("summary", "新增協議"), protocolForm(null)); box.append(add);
+  }
+
   function renderApprovals(list) {
     const box = $("ac-approve");
     box.replaceChildren();
@@ -87,6 +297,9 @@
       const settings = make("p", "", "ac-muted");
       item.append(settings);
       modelInfo(x.task_id).then(m => { settings.textContent = settingsText(m); });
+      const limBox = make("div");
+      item.append(limBox);
+      roundInfo(x.task_id).then(info => limitsEditor(limBox, x.task_id, info, x.turns));
       item.append(
         button("核准執行", async () => {
           if (!confirm("核准「" + x.title + "」？核准後 Codex 和 Claude Code 會開始輪流執行。")) return;
@@ -134,6 +347,18 @@
       make("h3", d.title));
     if (d.state === "review") box.append(make("p",
       "AI 已跑完全部輪次。下面是 AI 的研究意見，還不是決定，請你審閱。", "ac-flag"));
+    const info = await roundInfo(id);
+    if (selected !== id) return;
+    if (info && info.state === "hold") {
+      box.append(make("p", "停住的原因：" + (info.hold_reason || "沒有記錄原因（可能是不明錯誤，整個佇列也會停）"), "ac-flag"),
+        button("重試這一輪", async () => {
+          if (!confirm("讓「" + d.title + "」重跑停住的那一輪？今天的輪數會先還回來，重跑時再算。")) return;
+          const ok = await call("r32_auto_retry", {p_job: id});
+          await load(ok === true ? "已排回佇列。" : "任務狀態已變，沒有重試。請核對。", id);
+        }));
+    }
+    if (info && ["queued", "running", "hold"].includes(info.state)) limitsEditor(box, id, info, d.turns);
+    else if (info && info.limits) box.append(make("p", limitsSummary(info.limits, d.turns), "ac-muted"));
     box.append(make("h4", "研究目標"), make("pre", d.goal));
     const inputs = make("details");
     inputs.append(make("summary", "可用資料（展開）"), make("pre", d.inputs));
@@ -144,12 +369,16 @@
     if (settingsText(mi)) box.append(make("h4", "模型設定"), make("p", settingsText(mi)));
     const perTurn = {};
     for (const t of (mi && Array.isArray(mi.turns) ? mi.turns : [])) perTurn[t.seq] = t;
+    const v4 = {};
+    for (const t of (info && Array.isArray(info.turns) ? info.turns : [])) v4[t.seq] = t;
+    if (info && info.state_now) renderState(box, id, info.state_now);
     if (d.memory) box.append(make("h4", "結果摘要（AI 產生，未核准）"), make("pre", d.memory));
     box.append(make("h4", "每輪回覆（" + turns.length + " 輪）"));
     if (!turns.length) box.append(make("p", "還沒有回覆。", "ac-muted"));
     for (const t of turns) {
       box.append(make("h5", "第 " + t.seq + " 輪 · " + (ACTORS[t.actor] || t.actor)),
         make("pre", t.answer));
+      renderHandoff(box, v4[t.seq]);
       const used = turnModelText(perTurn[t.seq]);
       if (used) box.append(make("small", used, "ac-muted"), make("br"));
       box.append(make("small", "證據 SHA-256 " + (t.sha || ""), "ac-muted"));
@@ -168,6 +397,8 @@
     const problems = [];
     try { inbox = await call("r32_mcp_owner_inbox"); } catch (e) { problems.push("待審項目" + failText(e)); }
     try { list = await call("r32_auto_list"); } catch (e) { problems.push("任務清單" + failText(e)); }
+    await renderSettings();
+    if (!loadedOnce) await renderProtocols();
     const tasksWaiting = inbox ? inbox.tasks_awaiting_approval || [] : [];
     const memory = inbox ? inbox.memory_pending || [] : [];
     const messages = inbox ? inbox.messages_pending || [] : [];
@@ -208,7 +439,8 @@
 
   function clearAll() {
     selected = null; lastList = [];
-    for (const id of ["ac-approve", "ac-messages", "ac-memory", "ac-list", "ac-detail"]) $(id).replaceChildren();
+    for (const id of ["ac-approve", "ac-messages", "ac-memory", "ac-list", "ac-detail", "ac-settings", "ac-protocols"]) if ($(id)) $(id).replaceChildren();
+    loadedOnce = false;
     $("ac-counts").textContent = "";
     say("");
   }

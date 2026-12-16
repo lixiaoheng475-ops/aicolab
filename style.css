@@ -61,4 +61,8 @@ button{margin:3px 0}
 #aicolab .ac-no{background:#97432e}
 #aicolab details{margin:6px 0 12px}
 #aicolab .ac-old{margin-top:28px}
+#aicolab .ac-inline{display:inline;margin:0}
+#aicolab textarea{width:100%;box-sizing:border-box;font:inherit}
+#aicolab label{display:block;margin-top:6px}
+#aicolab details label input[type=checkbox]{width:auto;margin-right:4px}
 @media(max-width:740px){#aicolab .ac-split{grid-template-columns:1fr}}
