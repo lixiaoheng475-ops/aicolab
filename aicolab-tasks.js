@@ -417,6 +417,18 @@
           await load(ok === true ? "已排回佇列。" : "任務狀態已變，沒有重試。請核對。", id);
         }));
     }
+    if (info && ["queued", "hold"].includes(info.state)) {
+      box.append(button("取消任務", async () => {
+        if (!confirm("取消「" + d.title + "」？\n任務會改成「已取消」，不會再執行，主網頁上也不能恢復。\n" +
+          "已存的每輪回覆、研究狀態和停住原因都會保留，不會刪除。")) return;
+        let r;
+        try { r = await call("r32_auto_task_cancel", {p_job: id}); }
+        catch (e) { await load("沒有取消" + failText(e) + "。任務狀態可能剛改變（例如開始跑下一輪），請看任務目前的狀態。", id); return; }
+        await load(r && r.changed === false ? "這筆任務本來就是已取消。" : "已取消任務，資料都保留。", id);
+      }, "ac-no"));
+    } else if (info && info.state === "running") {
+      box.append(make("p", "這一輪正在跑，現在不能取消。等這一輪跑完或停住後，這裡會出現「取消任務」。", "ac-muted"));
+    }
     if (info && ["queued", "running", "hold"].includes(info.state)) limitsEditor(box, id, info, d.turns);
     else if (info && info.limits) box.append(make("p", limitsSummary(info.limits, d.turns), "ac-muted"));
     box.append(make("h4", "研究目標"), make("pre", d.goal));
