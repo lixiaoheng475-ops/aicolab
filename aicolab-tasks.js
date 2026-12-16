@@ -5,6 +5,8 @@
 // 0032: settings and status (subscription usage pauses, queue stop), the shared protocol area,
 // per-task limits (time, Claude steps, token budget), retry of a stopped task, handoffs and the
 // research state. Every 0032 read fails soft, so before 0032 the page works as before.
+// 0033: the owner sets each AI's model and reasoning effort on the approval card and in task details
+// (only before the first round).
 (() => {
   if (typeof client === "undefined" || !client) return;
   const api = client;
@@ -76,6 +78,60 @@
     else s += " · 推理強度預設";
     return s;
   }
+
+  // ---------- 0033: the owner picks models before the first round ----------
+  // Same allowlist as database 0031 (collab_private.r32_auto_model_ok); the database checks again on save.
+  const CODEX_MODELS = ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-astra",
+    "gpt-6-sol", "gpt-6-luna", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-5.5"];
+  const CLAUDE_MODELS = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"];
+  const BASE_EFFORTS = ["low", "medium", "high", "xhigh"];
+  function codexEfforts(m) {
+    if (!m || m === "gpt-5.5") return BASE_EFFORTS;
+    if (m === "gpt-6-luna" || m === "gpt-5.6-luna") return BASE_EFFORTS.concat(["max"]);
+    return BASE_EFFORTS.concat(["max", "ultra"]);
+  }
+  const CLAUDE_EFFORTS = BASE_EFFORTS.concat(["max"]);
+  function fillSelect(sel, values, label, current, defaultLabel) {
+    const list = values.slice();
+    if (current && !list.includes(current)) list.push(current);
+    const opts = [["", defaultLabel]].concat(list.map(v => [v, label(v)]));
+    sel.replaceChildren(...opts.map(([v, t]) => { const o = make("option", t); o.value = v; return o; }));
+    sel.value = current && list.includes(current) ? current : "";
+  }
+  function modelEditor(box, id, m, onSaved) {
+    if (!m) return;
+    const det = make("details");
+    det.append(make("summary", "設定模型與推理強度"),
+      make("p", "第一輪開始前都可以改，開始後就固定。選「預設」就是不指定，用該 AI 自己的預設。", "ac-muted"));
+    const sel = {};
+    for (const [k, text] of [["codex_model", "Codex 模型"], ["codex_reasoning_effort", "Codex 推理強度"],
+      ["claude_model", "Claude Code 模型"], ["claude_reasoning_effort", "Claude Code 推理強度"]]) {
+      sel[k] = make("select");
+      det.append(make("label", text), sel[k]);
+    }
+    fillSelect(sel.codex_model, CODEX_MODELS, v => v, m.codex_model, "預設（不指定）");
+    fillSelect(sel.codex_reasoning_effort, codexEfforts(m.codex_model), effortText, m.codex_reasoning_effort, "預設（不指定）");
+    fillSelect(sel.claude_model, CLAUDE_MODELS, v => v, m.claude_model, "預設（不指定）");
+    fillSelect(sel.claude_reasoning_effort, CLAUDE_EFFORTS, effortText, m.claude_reasoning_effort, "預設（不指定）");
+    sel.codex_model.addEventListener("change", () => {
+      const keep = sel.codex_reasoning_effort.value;
+      const allowed = codexEfforts(sel.codex_model.value);
+      fillSelect(sel.codex_reasoning_effort, allowed, effortText, allowed.includes(keep) ? keep : "", "預設（不指定）");
+    });
+    det.append(button("儲存模型設定", async () => {
+      const v = k => sel[k].value || null;
+      if (v("codex_reasoning_effort") && !codexEfforts(v("codex_model")).includes(v("codex_reasoning_effort"))) {
+        say("這個 Codex 模型不支援推理強度 " + v("codex_reasoning_effort") + "。"); return;
+      }
+      const r = await call("r32_auto_job_models", {p_job: id, p_codex_model: v("codex_model"),
+        p_codex_reasoning_effort: v("codex_reasoning_effort"), p_claude_model: v("claude_model"),
+        p_claude_reasoning_effort: v("claude_reasoning_effort")});
+      if (onSaved) onSaved(r);
+      say("已儲存模型設定。");
+    }));
+    box.append(det);
+  }
+  const DEFAULT_MODELS = "模型：Codex 和 Claude Code 都用預設（沒有指定）";
 
   // ---------- 0032: limits per task ----------
   const LIMIT_FIELDS = [
@@ -295,14 +351,18 @@
           " · " + x.turns + " 輪 · " + x.created_at, "ac-muted"),
         make("pre", x.goal));
       const settings = make("p", "", "ac-muted");
-      item.append(settings);
-      modelInfo(x.task_id).then(m => { settings.textContent = settingsText(m); });
+      const modelBox = make("div");
+      item.append(settings, modelBox);
+      modelInfo(x.task_id).then(m => {
+        settings.textContent = m ? (settingsText(m) || DEFAULT_MODELS) : "";
+        modelEditor(modelBox, x.task_id, m, r => { settings.textContent = settingsText(r) || DEFAULT_MODELS; });
+      });
       const limBox = make("div");
       item.append(limBox);
       roundInfo(x.task_id).then(info => limitsEditor(limBox, x.task_id, info, x.turns));
       item.append(
         button("核准執行", async () => {
-          if (!confirm("核准「" + x.title + "」？核准後 Codex 和 Claude Code 會開始輪流執行。")) return;
+          if (!confirm("核准「" + x.title + "」？核准後 Codex 和 Claude Code 會開始輪流執行。\n" + settings.textContent)) return;
           await call("r32_mcp_task_approve", {p_job: x.task_id});
           await load("已核准，任務會依序開始。", x.task_id);
         }),
@@ -366,7 +426,11 @@
     const turns = Array.isArray(d.turns) ? d.turns : [];
     const mi = await modelInfo(id);
     if (selected !== id) return;
-    if (settingsText(mi)) box.append(make("h4", "模型設定"), make("p", settingsText(mi)));
+    if (mi && info && ["queued", "hold"].includes(info.state) && !turns.length) {
+      const st = make("p", settingsText(mi) || DEFAULT_MODELS);
+      box.append(make("h4", "模型設定"), st);
+      modelEditor(box, id, mi, r => { st.textContent = settingsText(r) || DEFAULT_MODELS; });
+    } else if (settingsText(mi)) box.append(make("h4", "模型設定"), make("p", settingsText(mi)));
     const perTurn = {};
     for (const t of (mi && Array.isArray(mi.turns) ? mi.turns : [])) perTurn[t.seq] = t;
     const v4 = {};
