@@ -49,6 +49,31 @@
   }
   function empty(box) { box.replaceChildren(make("p", "沒有", "ac-muted")); }
 
+  // Model settings (database 0031). Every read here fails soft: before 0031 the page works as before.
+  const EFFORTS = {low: "低", medium: "中", high: "高", xhigh: "很高", max: "最高", ultra: "極高"};
+  function effortText(e) { return e ? (EFFORTS[e] ? EFFORTS[e] + "（" + e + "）" : e) : "預設"; }
+  async function modelInfo(id) {
+    try { return await call("r32_auto_model_info", {p_job: id}); } catch (e) { return null; }
+  }
+  function settingsText(m) {
+    if (!m || !(m.codex_model || m.codex_reasoning_effort || m.claude_model || m.claude_reasoning_effort)) return "";
+    return "Codex：" + (m.codex_model || "預設模型") + "，推理強度 " + effortText(m.codex_reasoning_effort) +
+      "　Claude Code：" + (m.claude_model || "預設模型") + "，推理強度 " + effortText(m.claude_reasoning_effort);
+  }
+  function turnModelText(t) {
+    if (!t || !t.recorded) return "";
+    let s;
+    if (t.model_source === "reported_by_claude") {
+      s = "使用模型 " + t.actual_model + "（Claude 回報）";
+      if (t.requested_model && t.requested_model !== t.actual_model) s += "，和指定的 " + t.requested_model + " 不同";
+    } else if (t.model_source === "codex_flag") s = "指定模型 " + t.actual_model + "（Codex 不回報實際名稱；沒有改用其他模型）";
+    else s = "Codex 預設模型（Codex 不回報名稱）";
+    if (t.effort_source === "flag") s += " · 推理強度 " + effortText(t.applied_effort);
+    else if (t.effort_source === "unsupported_by_cli") s += " · 推理強度：指定 " + t.requested_effort + "，但筆電上的 Claude Code 不支援，用了預設";
+    else s += " · 推理強度預設";
+    return s;
+  }
+
   function renderApprovals(list) {
     const box = $("ac-approve");
     box.replaceChildren();
@@ -59,6 +84,9 @@
         make("p", (x.from || "") + (x.label ? "（" + x.label + "）" : "") + " 建立 · 專案 " + x.project +
           " · " + x.turns + " 輪 · " + x.created_at, "ac-muted"),
         make("pre", x.goal));
+      const settings = make("p", "", "ac-muted");
+      item.append(settings);
+      modelInfo(x.task_id).then(m => { settings.textContent = settingsText(m); });
       item.append(
         button("核准執行", async () => {
           if (!confirm("核准「" + x.title + "」？核准後 Codex 和 Claude Code 會開始輪流執行。")) return;
@@ -111,12 +139,20 @@
     inputs.append(make("summary", "可用資料（展開）"), make("pre", d.inputs));
     box.append(inputs);
     const turns = Array.isArray(d.turns) ? d.turns : [];
+    const mi = await modelInfo(id);
+    if (selected !== id) return;
+    if (settingsText(mi)) box.append(make("h4", "模型設定"), make("p", settingsText(mi)));
+    const perTurn = {};
+    for (const t of (mi && Array.isArray(mi.turns) ? mi.turns : [])) perTurn[t.seq] = t;
     if (d.memory) box.append(make("h4", "結果摘要（AI 產生，未核准）"), make("pre", d.memory));
     box.append(make("h4", "每輪回覆（" + turns.length + " 輪）"));
     if (!turns.length) box.append(make("p", "還沒有回覆。", "ac-muted"));
     for (const t of turns) {
       box.append(make("h5", "第 " + t.seq + " 輪 · " + (ACTORS[t.actor] || t.actor)),
-        make("pre", t.answer), make("small", "證據 SHA-256 " + (t.sha || ""), "ac-muted"));
+        make("pre", t.answer));
+      const used = turnModelText(perTurn[t.seq]);
+      if (used) box.append(make("small", used, "ac-muted"), make("br"));
+      box.append(make("small", "證據 SHA-256 " + (t.sha || ""), "ac-muted"));
     }
     const mine = pendingMessages.filter(m => m.task_id === id);
     if (mine.length) {
