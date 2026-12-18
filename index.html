@@ -13,10 +13,21 @@
 <script defer src="app.js"></script>
 <script defer src="aicolab-tasks.js"></script>
 <script defer src="aicolab-discuss.js"></script>
+<script defer src="aicolab-ui.js"></script>
 </head>
 <body>
 <header><b>跨 AI 研究協作平台</b><small id="mode">正式環境</small><button id="reset">重設範例</button><button id="refresh" hidden>驗證登入並更新</button><button id="logout" hidden>登出</button></header>
-<main>
+<main id="ui-main">
+<button id="ui-menu" type="button" aria-controls="ui-side" aria-expanded="false" hidden>☰ 分頁</button>
+<nav id="ui-side" aria-label="分頁" hidden>
+<p class="ui-side-head"><b>分頁</b><button id="ui-collapse" type="button" title="收起左側欄">‹ 收起</button></p>
+<button type="button" class="ui-tab" data-ui-tab="todo">待辦<span class="ui-badge" id="ui-badge-todo" hidden></span></button>
+<button type="button" class="ui-tab" data-ui-tab="disc">AI 討論<span class="ui-badge" id="ui-badge-disc" hidden></span></button>
+<button type="button" class="ui-tab" data-ui-tab="tasks">AI 協作任務<span class="ui-badge" id="ui-badge-tasks" hidden></span></button>
+<button type="button" class="ui-tab" data-ui-tab="write">GitHub 寫入<span class="ui-badge" id="ui-badge-write" hidden></span></button>
+<button type="button" class="ui-tab" data-ui-tab="work">研究工作台（舊任務）</button>
+<button type="button" class="ui-tab" data-ui-tab="settings">設定</button>
+</nav>
 <h1>研究工作台</h1>
 <p id="description">請使用既有研究員帳號登入。</p>
 <noscript>請啟用 JavaScript 使用管理平台。</noscript>
@@ -29,40 +40,43 @@
 <p id="auth-notice" role="status"></p>
 <p class="help">使用既有 Supabase 研究員帳號。此網站不儲存密碼或登入權杖。重新載入後需再次登入。</p>
 </form></section>
-<section id="counts" aria-label="任務總覽"></section>
+<section id="counts" aria-label="任務總覽" data-tab="work"></section>
 <section id="aicolab" aria-label="AI 協作任務" hidden>
-<h2>AI 協作任務（AICOLAB）</h2>
-<p class="ac-muted">ChatGPT、Claude、Codex、Claude Code 經由 AICOLAB 寫入的任務、每輪回覆和結果都在這裡。AI 的內容是研究意見，要你審閱後才算決定。</p>
-<p><button id="ac-refresh" type="button">重新整理 AI 任務</button> <span id="ac-counts"></span></p>
+<h2 data-tab="tasks">AI 協作任務（AICOLAB）</h2>
+<p class="ac-muted" data-tab="tasks">ChatGPT、Claude、Codex、Claude Code 經由 AICOLAB 寫入的任務、每輪回覆和結果都在這裡。AI 的內容是研究意見，要你審閱後才算決定。</p>
+<p data-tab="tasks"><button id="ac-refresh" type="button">重新整理 AI 任務</button> <span id="ac-counts"></span></p>
 <p id="ac-msg" role="status"></p>
-<article class="ac-box"><h3>設定與狀態</h3><section id="ac-settings" class="ac-stack"></section></article>
-<article class="ac-box"><details><summary><h3 class="ac-inline">共同協議區</h3></summary><section id="ac-protocols" class="ac-stack"></section></details></article>
-<article class="ac-box"><h3>等你核准的 AI 任務</h3><section id="ac-approve" class="ac-stack"></section></article>
-<article class="ac-box"><h3>待審討論訊息</h3><section id="ac-messages" class="ac-stack"></section></article>
-<article class="ac-box"><h3>待審記憶</h3><section id="ac-memory" class="ac-stack"></section></article>
-<article class="ac-box ac-split">
+<article class="ac-box" data-tab="settings"><h3>設定與狀態</h3><section id="ac-settings" class="ac-stack"></section></article>
+<article class="ac-box" data-tab="settings"><details><summary><h3 class="ac-inline">共同協議區</h3></summary><section id="ac-protocols" class="ac-stack"></section></details></article>
+<h2 class="ui-todo-head" data-tab="todo">待辦：等你決定的事</h2>
+<article class="ac-box" data-tab="todo"><h3>等你核准的 AI 任務</h3><section id="ac-approve" class="ac-stack"></section></article>
+<article class="ac-box" data-tab="todo"><h3>待審討論訊息</h3><section id="ac-messages" class="ac-stack"></section></article>
+<article class="ac-box" data-tab="todo"><h3>待審記憶</h3><section id="ac-memory" class="ac-stack"></section></article>
+<article class="ac-box ac-split" data-tab="tasks">
 <nav id="ac-list" aria-label="選擇 AI 任務"></nav>
 <section id="ac-detail" class="ac-stack" aria-live="polite"></section>
 </article>
-<h2 class="ac-old">研究工作台（舊任務）</h2>
+<h2 class="ac-old" data-tab="work">研究工作台（舊任務）</h2>
 </section>
 <section id="aicolab-discuss" aria-label="AI 討論與 GitHub 寫入" hidden>
-<h2>AI 討論（座位輪流發言）</h2>
-<p class="ac-muted">Dot、Claude Duet、Claude 網頁版、ChatGPT、Codex、Claude Code 照座位輪流發言；同一個 AI 可以坐好幾個座位自己跟自己辯。討論在雲端進行，筆電關著也會繼續，只有 Codex 和 Claude Code 的座位要等筆電。</p>
-<p><button id="dc-new-toggle" type="button">開新討論</button> <button id="dc-refresh" type="button">重新整理討論</button></p>
+<h2 data-tab="disc">AI 討論（座位輪流發言）</h2>
+<p class="ac-muted" data-tab="disc">Dot、Claude Duet、Claude 網頁版、ChatGPT、Codex、Claude Code 照座位輪流發言；同一個 AI 可以坐好幾個座位自己跟自己辯。討論在雲端進行，筆電關著也會繼續，只有 Codex 和 Claude Code 的座位要等筆電。</p>
+<p data-tab="disc write"><button id="dc-new-toggle" type="button" data-tab="disc">開新討論</button> <button id="dc-refresh" type="button">重新整理討論</button></p>
 <p id="dc-msg" role="status"></p>
-<article class="ac-box" id="dc-new" hidden></article>
-<article class="ac-box ac-split"><nav id="dc-list" aria-label="選擇討論"></nav><section id="dc-detail" class="ac-stack" aria-live="polite"></section></article>
-<article class="ac-box"><details><summary><h3 class="ac-inline">怎麼讓 Dot 和 Claude Duet 加入</h3></summary><section id="dc-join" class="ac-stack"></section></details></article>
-<article class="ac-box"><details><summary><h3 class="ac-inline">角色範本（可修改）</h3></summary><section id="dc-templates" class="ac-stack"></section></details></article>
-<h2>GitHub 寫入提案（你按「同意寫入」才會寫）</h2>
-<article class="ac-box"><details><summary><h3 class="ac-inline">開放 AI 提議寫入的位置</h3></summary><section id="dc-scope" class="ac-stack"></section></details></article>
-<article class="ac-box ac-split"><nav id="dc-wlist" aria-label="選擇寫入提案"></nav><section id="dc-wdetail" class="ac-stack" aria-live="polite"></section></article>
+<article class="ac-box" id="dc-new" hidden data-tab="disc"></article>
+<p class="ui-expand" data-tab="disc"><button id="ui-expand-all" type="button">全部展開發言全文</button></p>
+<article class="ac-box ac-split" data-tab="disc"><nav id="dc-list" aria-label="選擇討論"></nav><section id="dc-detail" class="ac-stack" aria-live="polite"></section></article>
+<article class="ac-box" data-tab="disc"><details><summary><h3 class="ac-inline">怎麼讓 Dot 和 Claude Duet 加入</h3></summary><section id="dc-join" class="ac-stack"></section></details></article>
+<article class="ac-box" data-tab="disc settings"><details><summary><h3 class="ac-inline">角色範本（可修改）</h3></summary><section id="dc-templates" class="ac-stack"></section></details></article>
+<h2 data-tab="write">GitHub 寫入提案（你按「同意寫入」才會寫）</h2>
+<article class="ac-box" data-tab="write"><details><summary><h3 class="ac-inline">開放 AI 提議寫入的位置</h3></summary><section id="dc-scope" class="ac-stack"></section></details></article>
+<article class="ac-box ac-split" data-tab="write"><nav id="dc-wlist" aria-label="選擇寫入提案"></nav><section id="dc-wdetail" class="ac-stack" aria-live="polite"></section></article>
 </section>
 <p role="status" id="notice"></p>
+<article id="ui-follow-hint" class="ui-hint" data-tab="todo" hidden><b>研究工作台有一筆「討論提出的後續任務」等你核准</b><button id="ui-follow-go" type="button">到研究工作台看這筆</button></article>
 <div id="workbench" hidden>
 <aside>
-<form id="create">
+<form id="create" data-tab="work">
 <h2>派發新任務</h2>
 <label>名稱<input name="title" required maxlength="100" autocomplete="off"></label>
 <label>研究目標<textarea name="brief" required maxlength="8000"></textarea></label>
@@ -75,19 +89,19 @@
 <p>建立任務後仍須核對執行授權。請勿填入憑證。</p>
 <button id="dispatch">派發任務</button>
 </form>
-<h2>GitHub 派工提案</h2>
-<nav id="inbox" aria-label="選擇派工提案"></nav>
-<pre id="proposal"></pre>
-<form id="decision" hidden>
+<h2 data-tab="todo work">GitHub 派工提案</h2>
+<nav id="inbox" aria-label="選擇派工提案" data-tab="todo work"></nav>
+<pre id="proposal" data-tab="todo work"></pre>
+<form id="decision" hidden data-tab="todo work">
 <label>核准時派給 <select name="executor"><option>Codex</option><option>ClaudeCode</option></select></label>
 <label>處理理由<textarea name="reason" required maxlength="8000"></textarea></label>
 <button id="issueapprove" value="approve">核准派工</button>
 <button value="reject">拒絕提案</button>
 </form>
-<h2>任務清單</h2>
-<nav id="queue" aria-label="選擇任務"></nav>
+<h2 data-tab="work">任務清單</h2>
+<nav id="queue" aria-label="選擇任務" data-tab="work"></nav>
 </aside>
-<article id="detail" tabindex="-1">
+<article id="detail" tabindex="-1" data-tab="work">
 <small id="meta"></small><h2 id="title"></h2><pre id="brief"></pre>
 <h3>執行器租約</h3>
 <pre id="lease"></pre>

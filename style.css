@@ -85,3 +85,36 @@ button{margin:3px 0}
 #aicolab-discuss pre{white-space:pre-wrap;word-break:break-word;max-height:480px;overflow:auto}
 #aicolab-discuss .dc-copy{margin:4px 0 10px}
 @media(max-width:740px){#aicolab-discuss .ac-split{grid-template-columns:1fr}}
+/* ---- AICOLAB 分頁（左側欄）：只控制顯示哪一區，原本的區塊、按鈕和功能都不變 ---- */
+#ui-side{display:block;background:white;border:1px solid #dde5eb;border-radius:14px;padding:12px}
+#ui-side .ui-side-head{display:flex;align-items:center;justify-content:space-between;margin:0 0 6px}
+#ui-side .ui-side-head b{font-size:15px;color:#192e40}
+#ui-side #ui-collapse{display:inline-block;width:auto;min-height:36px;padding:4px 10px;margin:0;background:white;color:#566b7b;border:1px solid #cad6df;white-space:nowrap}
+#ui-side .ui-tab{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:46px;margin:0 0 4px;padding:9px 12px;
+  background:white;color:#192e40;border:0;border-left:4px solid transparent;border-radius:8px;white-space:normal;text-align:left}
+#ui-side .ui-tab:hover{background:#eef6f4}
+#ui-side .ui-tab.active{background:#e4f6f1;border-left-color:#008776;font-weight:600}
+.ui-badge{display:inline-block;min-width:24px;padding:0 7px;border-radius:12px;background:#c2410c;color:white;font-size:13px;line-height:22px;text-align:center;font-weight:600}
+#ui-menu{position:sticky;top:8px;z-index:20;margin:0 0 12px;background:#132d3c}
+#ui-menu .ui-badge{margin-left:8px}
+main.ui-on{max-width:1420px}
+main.ui-on>#ui-side{float:left;width:220px;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
+main.ui-on>*:not(#ui-side){margin-left:242px;min-width:0}
+main[data-ui-tab="todo"] [data-tab]:not([data-tab~="todo"]),
+main[data-ui-tab="disc"] [data-tab]:not([data-tab~="disc"]),
+main[data-ui-tab="tasks"] [data-tab]:not([data-tab~="tasks"]),
+main[data-ui-tab="write"] [data-tab]:not([data-tab~="write"]),
+main[data-ui-tab="work"] [data-tab]:not([data-tab~="work"]),
+main[data-ui-tab="settings"] [data-tab]:not([data-tab~="settings"]){display:none !important}
+main[data-ui-tab="disc"] #workbench,main[data-ui-tab="tasks"] #workbench,main[data-ui-tab="write"] #workbench,main[data-ui-tab="settings"] #workbench{display:none !important}
+main[data-ui-tab="todo"] #workbench{display:block}
+main[data-ui-tab] #ac-msg:empty,main[data-ui-tab] #dc-msg:empty,main[data-ui-tab] #notice:empty{display:none}
+main[data-ui-tab] #aicolab,main[data-ui-tab] #aicolab-discuss{margin-top:0;margin-bottom:0}
+.ui-todo-head{margin:6px 0 4px}
+.ui-hint{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:12px 0;border-color:#e3b04b;background:#fff8e8}
+.ui-hint b{color:#7d3a24}
+.ui-expand{margin:4px 0}
+#ui-expand-all{background:#3c5a6e}
+@media(max-width:740px){
+  #ui-side.ui-drawer{position:fixed;top:0;left:0;bottom:0;width:min(82vw,300px);z-index:30;overflow:auto;border-radius:0 14px 14px 0;box-shadow:0 10px 40px #132d3c55}
+}
