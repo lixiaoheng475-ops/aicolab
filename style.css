@@ -118,3 +118,11 @@ main[data-ui-tab] #aicolab,main[data-ui-tab] #aicolab-discuss{margin-top:0;margi
 @media(max-width:740px){
   #ui-side.ui-drawer{position:fixed;top:0;left:0;bottom:0;width:min(82vw,300px);z-index:30;overflow:auto;border-radius:0 14px 14px 0;box-shadow:0 10px 40px #132d3c55}
 }
+/* each round folds to one line (aicolab-ui.js); newest open, older folded */
+.ui-expand button,.ui-expand button+button{background:#3c5a6e}
+[data-ui-fold-h]{cursor:pointer}
+[data-ui-fold-h]:not(pre)::before{content:"▾ ";color:#008776}
+[data-ui-fold-h][aria-expanded="false"]:not(pre)::before{content:"▸ "}
+[data-ui-fold-h][aria-expanded="false"][data-ui-peek]::after{content:"　" attr(data-ui-peek);font-weight:400;color:#5c6b75}
+[data-ui-hide]{display:none !important}
+pre[data-ui-clamp]{max-height:3.3em;overflow:hidden;border-bottom:2px dashed #b6c4cc}

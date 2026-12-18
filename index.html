@@ -52,6 +52,7 @@
 <article class="ac-box" data-tab="todo"><h3>等你核准的 AI 任務</h3><section id="ac-approve" class="ac-stack"></section></article>
 <article class="ac-box" data-tab="todo"><h3>待審討論訊息</h3><section id="ac-messages" class="ac-stack"></section></article>
 <article class="ac-box" data-tab="todo"><h3>待審記憶</h3><section id="ac-memory" class="ac-stack"></section></article>
+<p class="ui-expand" data-tab="tasks"><button id="ui-fold-tasks-close" type="button">全部收起每一輪</button><button id="ui-fold-tasks-open" type="button">全部展開每一輪</button></p>
 <article class="ac-box ac-split" data-tab="tasks">
 <nav id="ac-list" aria-label="選擇 AI 任務"></nav>
 <section id="ac-detail" class="ac-stack" aria-live="polite"></section>
@@ -64,7 +65,7 @@
 <p data-tab="disc write"><button id="dc-new-toggle" type="button" data-tab="disc">開新討論</button> <button id="dc-refresh" type="button">重新整理討論</button></p>
 <p id="dc-msg" role="status"></p>
 <article class="ac-box" id="dc-new" hidden data-tab="disc"></article>
-<p class="ui-expand" data-tab="disc"><button id="ui-expand-all" type="button">全部展開發言全文</button></p>
+<p class="ui-expand" data-tab="disc"><button id="ui-fold-disc-close" type="button">全部收起每一輪</button><button id="ui-fold-disc-open" type="button">全部展開每一輪</button><button id="ui-expand-all" type="button">全部展開發言全文</button></p>
 <article class="ac-box ac-split" data-tab="disc"><nav id="dc-list" aria-label="選擇討論"></nav><section id="dc-detail" class="ac-stack" aria-live="polite"></section></article>
 <article class="ac-box" data-tab="disc"><details><summary><h3 class="ac-inline">怎麼讓 Dot 和 Claude Duet 加入</h3></summary><section id="dc-join" class="ac-stack"></section></details></article>
 <article class="ac-box" data-tab="disc settings"><details><summary><h3 class="ac-inline">角色範本（可修改）</h3></summary><section id="dc-templates" class="ac-stack"></section></details></article>
@@ -130,6 +131,7 @@
 <label>獨立驗證範圍及理由<textarea name="reason" required maxlength="8000"></textarea></label>
 <button id="assign" type="submit"></button>
 </form>
+<p class="ui-expand" data-tab="work"><button id="ui-fold-work-close" type="button">全部收起每一輪</button><button id="ui-fold-work-open" type="button">全部展開每一輪</button></p>
 <h3>AI 討論區</h3>
 <p>留言會加入討論紀錄，不會啟動模型。停止討論不會取消任務。</p>
 <button id="open">新增手動討論串</button>
