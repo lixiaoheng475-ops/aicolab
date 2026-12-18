@@ -7,6 +7,9 @@
 // research state. Every 0032 read fails soft, so before 0032 the page works as before.
 // 0033: the owner sets each AI's model and reasoning effort on the approval card and in task details
 // (only before the first round).
+// 0037: Hank's review of a finished task: 採納結論 (saved as owner-approved memory), 退回再跑 (even number of extra
+// rounds, 2 by default), 不採用, 封存 and 顯示已封存. Before 0037 the task has no owner_review field and none of
+// this shows.
 (() => {
   if (typeof client === "undefined" || !client) return;
   const api = client;
@@ -46,10 +49,13 @@
     });
     return b;
   }
+  const DECISIONS = {accepted: "已採納", rejected: "不採用"};
   function stateLabel(t, awaiting) {
     if (awaiting.has(t.id)) return "等你核准才會開始";
     let s = STATES[t.state] || t.state;
+    if (t.state === "review" && DECISIONS[t.owner_decision]) s = "已完成，" + DECISIONS[t.owner_decision];
     if (t.paused && (t.state === "queued" || t.state === "running")) s += "（已暫停）";
+    if (t.archived) s += "（已封存）";
     return s;
   }
   function empty(box) { box.replaceChildren(make("p", "沒有", "ac-muted")); }
@@ -149,11 +155,13 @@
   }
   function limitsSummary(lim, turns) {
     if (!lim) return "";
-    const longest = Math.round(turns * lim.repo_round_timeout_s / 60);
+    // turns is the planned round count (a number); before 0037 the detail view passed the rounds list here
+    const planned = typeof turns === "number" && Number.isFinite(turns) ? turns : null;
+    const longest = planned === null ? null : Math.round(planned * lim.repo_round_timeout_s / 60);
     return "每輪上限 " + lim.round_timeout_s + " 秒（讀程式庫 " + lim.repo_round_timeout_s + " 秒）· Claude 每輪最多 " +
       lim.claude_max_steps + " 步 · token 預算 " + (lim.token_budget ? lim.token_budget.toLocaleString() + "（已用 " +
       Number(lim.tokens_used || 0).toLocaleString() + "）" : "不設（已用 " + Number(lim.tokens_used || 0).toLocaleString() + "）") +
-      " · " + turns + " 輪最長約 " + longest + " 分鐘";
+      (planned === null ? "" : " · " + planned + " 輪最長約 " + longest + " 分鐘");
   }
   function limitsEditor(box, id, info, turns) {
     if (!info || !info.limits) return;
@@ -391,6 +399,87 @@
     }
   }
 
+  // ---------- 0037: Hank's review of a finished task ----------
+  const LOG_ACTIONS = {accepted: "採納", rejected: "不採用", returned: "退回再跑", archived: "封存", unarchived: "取消封存"};
+  function archiveButton(id, title, archived) {
+    return archived
+      ? button("取消封存", async () => {
+          await call("r32_auto_review_archive", {p_job: id, p_archived: false});
+          await load("已取消封存，任務回到清單。", id);
+        })
+      : button("封存", async () => {
+          if (!confirm("封存「" + title + "」？\n只是從清單藏起來，資料都保留；按「顯示已封存」可以再看到，也可以取消封存。")) return;
+          await call("r32_auto_review_archive", {p_job: id, p_archived: true});
+          await load("已封存。按「顯示已封存」可以再看到。", id);
+        }, "ac-no");
+  }
+  function renderReview(box, d, planned) {
+    const rv = d.owner_review;
+    if (!rv || typeof rv !== "object") return; // before 0037
+    const archived = rv.archived === true;
+    if (d.state === "review" && !rv.decision) {
+      box.append(make("h4", "你的審閱"));
+      const note = make("textarea");
+      note.rows = 3;
+      note.placeholder = "採納或不採用：寫理由。退回再跑：寫要修什麼（會存成「你的決定」，下一輪 AI 會看到）。";
+      const maxMore = typeof planned === "number" ? 60 - planned : 58;
+      const rounds = make("input");
+      rounds.type = "number"; rounds.min = 2; rounds.max = maxMore; rounds.step = 2; rounds.value = 2;
+      const roundsLabel = make("label", "退回時再跑幾輪（雙數，2～" + maxMore + "；整個任務最多 60 輪）");
+      const text = () => note.value.trim();
+      const acts = make("p");
+      acts.append(
+        button("採納結論", async () => {
+          if (!text()) { say("採納要寫理由。"); return; }
+          if (!confirm("採納「" + d.title + "」的結論？\n結果摘要會存成你核准的記憶，其他 AI 之後查記憶都會讀到，" +
+            "同一個專案的下一個任務也會拿到。採納後不能退回或改成不採用。")) return;
+          const r = await call("r32_auto_review_accept", {p_job: d.id, p_reason: text()});
+          await load("已採納，結果摘要已存成記憶 " + (r && r.saved_memory_key ? r.saved_memory_key : "") + "。", d.id);
+        }), " ",
+        button("退回再跑", async () => {
+          if (!text()) { say("退回要寫要修什麼。"); return; }
+          const n = Number(rounds.value);
+          if (!Number.isInteger(n) || n < 2 || n % 2 !== 0 || n > maxMore) { say("再跑的輪數要是 2～" + maxMore + " 的雙數。"); return; }
+          if (!confirm("退回「" + d.title + "」再跑 " + n + " 輪？\n你寫的會存成「你的決定」，任務回到排隊，" +
+            "Codex 和 Claude Code 從第 " + ((typeof planned === "number" ? planned : 0) + 1) + " 輪接著跑，會用掉今天的輪數。")) return;
+          const r = await call("r32_auto_review_return", {p_job: d.id, p_note: text(), p_rounds: n});
+          await load("已退回，任務排回佇列，總共 " + (r && r.turns ? r.turns : "") + " 輪。", d.id);
+        }), " ",
+        button("不採用", async () => {
+          if (!text()) { say("不採用要寫理由。"); return; }
+          if (!confirm("不採用「" + d.title + "」的結論？\n任務會標成不採用，資料都保留。")) return;
+          await call("r32_auto_review_reject", {p_job: d.id, p_reason: text()});
+          await load("已記錄不採用。", d.id);
+        }, "ac-no"), " ",
+        archiveButton(d.id, d.title, archived));
+      box.append(note, roundsLabel, rounds, acts);
+    } else {
+      if (rv.decision) {
+        box.append(make("h4", "你的審閱"),
+          make("p", "你的決定：" + (DECISIONS[rv.decision] || rv.decision) + " · " + fmtTime(rv.decided_at) +
+            (rv.saved_memory_key ? " · 已存成記憶 " + rv.saved_memory_key : ""), "ac-flag"),
+          make("p", "理由：" + (rv.reason || "")));
+      }
+      if (archived || d.state === "review" || d.state === "cancelled") {
+        const p = make("p");
+        p.append(archiveButton(d.id, d.title, archived));
+        box.append(p);
+      }
+    }
+    const log = Array.isArray(d.review_log) ? d.review_log : [];
+    if (log.length) {
+      const det = make("details");
+      det.append(make("summary", "審閱紀錄（" + log.length + " 筆）"));
+      for (const x of log) {
+        det.append(make("p", fmtTime(x.at) + " · " + (LOG_ACTIONS[x.action] || x.action) +
+          (x.extra_rounds ? "（第 " + x.turns_before + " 輪之後加 " + x.extra_rounds + " 輪）" : "") +
+          (x.reason ? "：" + x.reason : "")));
+        if (x.prior_summary) det.append(make("small", "當時的結果摘要", "ac-muted"), make("pre", x.prior_summary));
+      }
+      box.append(det);
+    }
+  }
+
   async function showDetail(id, awaiting, pendingMessages) {
     selected = id;
     for (const b of $("ac-list").querySelectorAll("button")) b.classList.toggle("active", b.dataset.id === id);
@@ -401,11 +490,13 @@
     catch (e) { box.replaceChildren(make("p", "讀取任務內容失敗" + failText(e))); return; }
     if (selected !== id) return;
     if (!d) { box.replaceChildren(make("p", "找不到這筆任務。")); return; }
-    const row = (lastList || []).find(t => t.id === id) || d;
+    const row = (lastList || []).find(t => t.id === id) || (archivedList || []).find(t => t.id === id) || d;
+    // the planned round count; d.turns is the list of rounds
+    const planned = typeof row.turns === "number" ? row.turns : (typeof d.planned_turns === "number" ? d.planned_turns : null);
     box.replaceChildren(
       make("small", d.id + " · 專案 " + d.project + " · " + stateLabel(row, awaiting)),
       make("h3", d.title));
-    if (d.state === "review") box.append(make("p",
+    if (d.state === "review" && !(d.owner_review && d.owner_review.decision)) box.append(make("p",
       "AI 已跑完全部輪次。下面是 AI 的研究意見，還不是決定，請你審閱。", "ac-flag"));
     const info = await roundInfo(id);
     if (selected !== id) return;
@@ -429,8 +520,8 @@
     } else if (info && info.state === "running") {
       box.append(make("p", "這一輪正在跑，現在不能取消。等這一輪跑完或停住後，這裡會出現「取消任務」。", "ac-muted"));
     }
-    if (info && ["queued", "running", "hold"].includes(info.state)) limitsEditor(box, id, info, d.turns);
-    else if (info && info.limits) box.append(make("p", limitsSummary(info.limits, d.turns), "ac-muted"));
+    if (info && ["queued", "running", "hold"].includes(info.state)) limitsEditor(box, id, info, planned);
+    else if (info && info.limits) box.append(make("p", limitsSummary(info.limits, planned), "ac-muted"));
     box.append(make("h4", "研究目標"), make("pre", d.goal));
     const inputs = make("details");
     inputs.append(make("summary", "可用資料（展開）"), make("pre", d.inputs));
@@ -448,7 +539,9 @@
     const v4 = {};
     for (const t of (info && Array.isArray(info.turns) ? info.turns : [])) v4[t.seq] = t;
     if (info && info.state_now) renderState(box, id, info.state_now);
-    if (d.memory) box.append(make("h4", "結果摘要（AI 產生，未核准）"), make("pre", d.memory));
+    if (d.memory) box.append(make("h4", d.owner_review && d.owner_review.decision === "accepted"
+      ? "結果摘要（AI 產生，你已採納，已存成記憶）" : "結果摘要（AI 產生，未核准）"), make("pre", d.memory));
+    renderReview(box, d, planned);
     box.append(make("h4", "每輪回覆（" + turns.length + " 輪）"));
     if (!turns.length) box.append(make("p", "還沒有回覆。", "ac-muted"));
     for (const t of turns) {
@@ -467,6 +560,8 @@
   }
 
   let lastList = [];
+  let archivedList = [];
+  let showArchived = false;
   async function load(notice, keep) {
     say("讀取中…");
     let inbox = null, list = null;
@@ -492,21 +587,32 @@
           make("p", m.rationale ? "理由：" + m.rationale : "", "ac-muted")));
     }
     lastList = Array.isArray(list) ? list : [];
+    archivedList = [];
+    if (showArchived) {
+      try { const a = await call("r32_auto_list_archived"); archivedList = Array.isArray(a) ? a : []; }
+      catch (e) { problems.push("已封存的任務" + failText(e)); }
+    }
     const nav = $("ac-list");
     nav.replaceChildren();
     if (!lastList.length) nav.append(make("p", list ? "沒有 AI 任務" : "無法讀取", "ac-muted"));
-    for (const t of lastList) {
+    const addTask = t => {
       const b = make("button", t.title + "\n" + t.project + " · " + stateLabel(t, awaiting) + " · " +
         Math.max(0, (t.next_turn || 1) - 1) + "/" + t.turns + " 輪");
       b.type = "button";
       b.dataset.id = t.id;
       b.addEventListener("click", () => showDetail(t.id, awaiting, messages));
       nav.append(b);
+    };
+    for (const t of lastList) addTask(t);
+    if (showArchived) {
+      nav.append(make("p", "已封存（" + archivedList.length + " 筆）", "ac-muted"));
+      for (const t of archivedList) addTask(t);
     }
-    const reviewCount = lastList.filter(t => t.state === "review").length;
+    const reviewCount = lastList.filter(t => t.state === "review" && !t.owner_decision).length;
     $("ac-counts").textContent = "等你核准 " + tasksWaiting.length + " 筆 · 結果待你審閱 " + reviewCount +
       " 筆 · 待審討論訊息 " + messages.length + " 筆 · 待審記憶 " + memory.length + " 筆";
-    const pick = lastList.find(t => t.id === keep) || lastList.find(t => t.state === "review") || lastList[0];
+    const pick = lastList.find(t => t.id === keep) || archivedList.find(t => t.id === keep) ||
+      lastList.find(t => t.state === "review" && !t.owner_decision) || lastList[0];
     if (pick) await showDetail(pick.id, awaiting, messages);
     else $("ac-detail").replaceChildren();
     say(problems.length ? "部分內容讀取失敗：" + problems.join("、") : notice || "");
@@ -514,7 +620,7 @@
   }
 
   function clearAll() {
-    selected = null; lastList = [];
+    selected = null; lastList = []; archivedList = [];
     for (const id of ["ac-approve", "ac-messages", "ac-memory", "ac-list", "ac-detail", "ac-settings", "ac-protocols"]) if ($(id)) $(id).replaceChildren();
     loadedOnce = false;
     $("ac-counts").textContent = "";
@@ -525,5 +631,16 @@
     if (event === "SIGNED_OUT") { root.hidden = true; clearAll(); }
   });
   $("ac-refresh").addEventListener("click", () => { if (!busy) load("已更新。", selected).catch(() => say("讀取失敗。")); });
+  // 0037: 顯示已封存, next to the refresh button (needs 0037 in the database; deploy the SQL first)
+  const archToggle = make("button", "顯示已封存");
+  archToggle.type = "button";
+  archToggle.id = "ac-show-archived";
+  archToggle.addEventListener("click", () => {
+    if (busy) return;
+    showArchived = !showArchived;
+    archToggle.textContent = showArchived ? "隱藏已封存" : "顯示已封存";
+    load(showArchived ? "已列出已封存的任務（清單最下面）。" : "", selected).catch(() => say("讀取失敗。"));
+  });
+  if (typeof $("ac-refresh").after === "function") $("ac-refresh").after(" ", archToggle);
   window.__aicolabPanel = {load, get loaded() { return loadedOnce; }};
 })();
