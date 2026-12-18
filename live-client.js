@@ -61,6 +61,15 @@ function liveClient(config) {
       if (!active()) return {data:null,error:"not signed in",status:401};
       return request("/functions/v1/claude-research","POST",item);
     },
+    // 0036: GitHub write steps (draft / merge / reject a proposal) through the r32-mcp Edge Function's owner route.
+    // Only Hank's own sign-in is sent; the GitHub token stays on the server.
+    async ownerWrite(op,id){
+      if (!active()) return {data:null,error:"not signed in",status:401};
+      if (!["draft","merge","reject"].includes(op) || !/^[0-9a-f-]{36}$/.test(String(id))) return {data:null,error:"invalid request",status:400};
+      const result=await request("/functions/v1/r32-mcp/owner","POST",{op,id});
+      if (result.status===401) clear();
+      return result;
+    },
     async rpc(name,args){
       if (!active()) return {data:null,error:"not signed in",status:401};
       if (!/^[a-z][a-z0-9_]*$/.test(name)) return {data:null,error:"invalid RPC",status:400};

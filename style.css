@@ -67,3 +67,21 @@ button{margin:3px 0}
 #aicolab details label input[type=checkbox]{width:auto;margin-right:4px}
 @media(max-width:740px){#aicolab .ac-split{grid-template-columns:1fr}}
 #aicolab details select{display:block;width:100%;margin-bottom:8px}
+#aicolab-discuss{display:block;margin:18px 0 28px}
+#aicolab-discuss .ac-box{display:block;margin:12px 0}
+#aicolab-discuss .ac-stack{display:block;margin:0}
+#aicolab-discuss .ac-item{display:block;border:0;border-top:1px solid #dde5eb;border-radius:0;padding:12px 0}
+#aicolab-discuss .ac-split{display:grid;grid-template-columns:minmax(260px,32%) 1fr;gap:18px;align-items:start}
+#aicolab-discuss nav button{display:block;width:100%;text-align:left;white-space:pre-line;margin:0 0 6px}
+#aicolab-discuss h4{margin:18px 0 4px}#aicolab-discuss h5{margin:14px 0 2px;font-size:15px}
+#aicolab-discuss .ac-muted{color:#566b7b;font-size:13px}
+#aicolab-discuss .ac-flag{color:#7d3a24;font-weight:600}
+#aicolab-discuss .ac-no{background:#97432e}
+#aicolab-discuss .dc-primary{background:#1f5f3a}
+#aicolab-discuss details{margin:6px 0 12px}
+#aicolab-discuss .ac-inline{display:inline;margin:0}
+#aicolab-discuss textarea,#aicolab-discuss input[type=text],#aicolab-discuss input[type=number],#aicolab-discuss select{width:100%;box-sizing:border-box;font:inherit}
+#aicolab-discuss label{display:block;margin-top:6px}
+#aicolab-discuss pre{white-space:pre-wrap;word-break:break-word;max-height:480px;overflow:auto}
+#aicolab-discuss .dc-copy{margin:4px 0 10px}
+@media(max-width:740px){#aicolab-discuss .ac-split{grid-template-columns:1fr}}

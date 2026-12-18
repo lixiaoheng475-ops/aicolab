@@ -12,6 +12,7 @@
 <script defer src="owner.js"></script>
 <script defer src="app.js"></script>
 <script defer src="aicolab-tasks.js"></script>
+<script defer src="aicolab-discuss.js"></script>
 </head>
 <body>
 <header><b>跨 AI 研究協作平台</b><small id="mode">正式環境</small><button id="reset">重設範例</button><button id="refresh" hidden>驗證登入並更新</button><button id="logout" hidden>登出</button></header>
@@ -44,6 +45,19 @@
 <section id="ac-detail" class="ac-stack" aria-live="polite"></section>
 </article>
 <h2 class="ac-old">研究工作台（舊任務）</h2>
+</section>
+<section id="aicolab-discuss" aria-label="AI 討論與 GitHub 寫入" hidden>
+<h2>AI 討論（座位輪流發言）</h2>
+<p class="ac-muted">Dot、Claude Duet、Claude 網頁版、ChatGPT、Codex、Claude Code 照座位輪流發言；同一個 AI 可以坐好幾個座位自己跟自己辯。討論在雲端進行，筆電關著也會繼續，只有 Codex 和 Claude Code 的座位要等筆電。</p>
+<p><button id="dc-new-toggle" type="button">開新討論</button> <button id="dc-refresh" type="button">重新整理討論</button></p>
+<p id="dc-msg" role="status"></p>
+<article class="ac-box" id="dc-new" hidden></article>
+<article class="ac-box ac-split"><nav id="dc-list" aria-label="選擇討論"></nav><section id="dc-detail" class="ac-stack" aria-live="polite"></section></article>
+<article class="ac-box"><details><summary><h3 class="ac-inline">怎麼讓 Dot 和 Claude Duet 加入</h3></summary><section id="dc-join" class="ac-stack"></section></details></article>
+<article class="ac-box"><details><summary><h3 class="ac-inline">角色範本（可修改）</h3></summary><section id="dc-templates" class="ac-stack"></section></details></article>
+<h2>GitHub 寫入提案（你按「同意寫入」才會寫）</h2>
+<article class="ac-box"><details><summary><h3 class="ac-inline">開放 AI 提議寫入的位置</h3></summary><section id="dc-scope" class="ac-stack"></section></details></article>
+<article class="ac-box ac-split"><nav id="dc-wlist" aria-label="選擇寫入提案"></nav><section id="dc-wdetail" class="ac-stack" aria-live="polite"></section></article>
 </section>
 <p role="status" id="notice"></p>
 <div id="workbench" hidden>
