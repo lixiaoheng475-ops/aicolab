@@ -1,8 +1,8 @@
 "use strict";
 // Offline RPC contract preview. No network transport or authentication.
 const states = Object.freeze({
-  queued: "排隊中", running: "已領取", review: "待審核", approved: "已核准",
-  rejected: "已退回", failed: "失敗", unknown: "狀態不明",
+  queued: "排隊中", running: "已領取", review: "待你審核：核准或退回成果", approved: "已核准",
+  rejected: "已退回", failed: "失敗", unknown: "狀態不明：先人工核對",
   cancel_requested: "待確認停止", cancelled: "已取消"
 });
 

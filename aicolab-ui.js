@@ -70,7 +70,7 @@
       todo: num(ac, "等你核准") + num(ac, "待審討論訊息") + num(ac, "待審記憶") + inbox + follow,
       disc: buttons("dc-list").filter(b => /討論中|等外部 AI 報到|AI 提議，等你核准/.test(b.textContent)).length,
       tasks: num(ac, "結果待你審閱"),
-      write: buttons("dc-wlist").filter(b => /等你看|等你同意|衝突/.test(b.textContent)).length,
+      write: buttons("dc-wlist").filter(b => /按「同意寫入」|按「重跑」/.test(b.textContent)).length,
     };
     let total = 0;
     for (const k of Object.keys(n)) {
@@ -88,6 +88,9 @@
     if (menu.textContent !== label) menu.textContent = label;
     const hint = $("ui-follow-hint");
     if (hint) setHidden(hint, !follow);
+    // 0038: the 待辦 tab also says when GitHub write proposals wait for Hank (they are listed in the GitHub 寫入 tab)
+    const wh = $("ui-write-hint");
+    if (wh) { setHidden(wh, !(n.write > 0)); setText($("ui-write-hint-text"), n.write + " 筆 GitHub 寫入提案等你按「同意寫入」或「重跑」"); }
     expandLabel();
   }
 
@@ -210,6 +213,7 @@
   });
 
   for (const b of side.querySelectorAll(".ui-tab")) b.addEventListener("click", () => show(b.dataset.uiTab));
+  if ($("ui-write-go")) $("ui-write-go").addEventListener("click", () => show("write"));
   $("ui-follow-go").addEventListener("click", () => {
     show("work");
     const f = $("follow"); if (f && f.scrollIntoView) f.scrollIntoView({block: "start"});

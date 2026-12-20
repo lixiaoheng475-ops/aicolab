@@ -126,3 +126,5 @@ main[data-ui-tab] #aicolab,main[data-ui-tab] #aicolab-discuss{margin-top:0;margi
 [data-ui-fold-h][aria-expanded="false"][data-ui-peek]::after{content:"　" attr(data-ui-peek);font-weight:400;color:#5c6b75}
 [data-ui-hide]{display:none !important}
 pre[data-ui-clamp]{max-height:3.3em;overflow:hidden;border-bottom:2px dashed #b6c4cc}
+/* 0038: result line next to the buttons; hidden when empty */
+.ac-say:empty,.dc-say:empty{display:none}

@@ -5,15 +5,15 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; connect-src https://rkwmxxomsdyvwdckpngz.supabase.co">
 <title>跨 AI 研究協作平台</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=0038">
 <script defer src="config.js"></script>
 <script defer src="live-client.js"></script>
-<script defer src="model.js"></script>
+<script defer src="model.js?v=0038"></script>
 <script defer src="owner.js"></script>
 <script defer src="app.js"></script>
-<script defer src="aicolab-tasks.js"></script>
-<script defer src="aicolab-discuss.js"></script>
-<script defer src="aicolab-ui.js"></script>
+<script defer src="aicolab-tasks.js?v=0038"></script>
+<script defer src="aicolab-discuss.js?v=0038"></script>
+<script defer src="aicolab-ui.js?v=0038"></script>
 </head>
 <body>
 <header><b>跨 AI 研究協作平台</b><small id="mode">正式環境</small><button id="reset">重設範例</button><button id="refresh" hidden>驗證登入並更新</button><button id="logout" hidden>登出</button></header>
@@ -74,6 +74,7 @@
 <article class="ac-box ac-split" data-tab="write"><nav id="dc-wlist" aria-label="選擇寫入提案"></nav><section id="dc-wdetail" class="ac-stack" aria-live="polite"></section></article>
 </section>
 <p role="status" id="notice"></p>
+<article id="ui-write-hint" class="ui-hint" data-tab="todo" hidden><b id="ui-write-hint-text">GitHub 寫入提案等你按「同意寫入」</b><button id="ui-write-go" type="button">到「GitHub 寫入」看</button></article>
 <article id="ui-follow-hint" class="ui-hint" data-tab="todo" hidden><b>研究工作台有一筆「討論提出的後續任務」等你核准</b><button id="ui-follow-go" type="button">到研究工作台看這筆</button></article>
 <div id="workbench" hidden>
 <aside>

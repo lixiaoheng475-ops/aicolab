@@ -18,16 +18,26 @@
   };
   const PEOPLE = {Dot: "Dot（ChatGPT 常駐代理）", ChatGPT: "ChatGPT", ClaudeDuet: "Claude Duet", Claude: "Claude 網頁版", Codex: "Codex", ClaudeCode: "Claude Code"};
   const EXTERNAL = new Set(["Dot", "ChatGPT", "ClaudeDuet", "Claude"]);
-  const STATES = {proposed: "AI 提議，等你核准", checkin: "等外部 AI 報到", running: "討論中", paused: "已暫停", done: "已結束", cancelled: "已取消"};
+  const STATES = {proposed: "AI 提議，等你核准：按「核准」或「拒絕」", checkin: "等外部 AI 報到，到齊才開始", running: "討論中",
+    paused: "已暫停：按「繼續」接著討論", done: "已結束", cancelled: "已取消"};
   const MODES = {divergent: "發散", convergent: "收斂"};
-  const WSTATES = {proposed: "等你看（還沒產生草稿）", drafting: "正在產生草稿", drafted: "草稿已產生，等你同意", merging: "正在寫入",
-    merged: "已寫入", conflict: "和目標分支衝突", failed: "失敗", rejected: "已拒絕"};
+  // 0038 fix: the database starts a proposal at "staged" (檔案已上傳). Every state says what it is and what Hank can do.
+  const WSTATES = {staged: "檔案已上傳：按「同意寫入」就寫進 GitHub", proposed: "檔案已上傳：按「同意寫入」就寫進 GitHub",
+    drafting: "正在產生草稿，約 1 分鐘", drafted: "草稿好了：按「同意寫入」就寫進 GitHub", merging: "正在寫進 GitHub，約 1 分鐘",
+    merged: "已寫進 GitHub（完成）", conflict: "和目標分支衝突：按「重跑」用最新分支重做", failed: "上次失敗：按「重跑」再試",
+    rejected: "已拒絕（完成）"};
+  const STUCK_MS = 150000;   // the server ticket lasts 2 minutes; after that a stuck step can be run again
+  const stuck = w => ["drafting", "merging"].includes(w.state) && Date.now() - Date.parse(w.updated_at) > STUCK_MS;
+  const wstate = w => stuck(w) ? (w.state === "drafting" ? "產生草稿卡住了：按「重跑」" : "寫入卡住了：按「重跑」") : (WSTATES[w.state] || w.state);
   const WRITE_REPOS = ["lixiaoheng475-ops/op3", "lixiaoheng475-ops/ik_dual_arm_snatch", "lixiaoheng475-ops/ai-research-collab",
     "lixiaoheng475-ops/aicolab", "lixiaoheng475-ops/cloud_envpack"];
   let busy = false, loaded = false, selDisc = null, selWrite = null, templates = [], scope = [];
   const box = {};
   for (const k of ["msg", "new", "list", "detail", "templates", "wlist", "wdetail", "scope", "join"]) box[k] = $("dc-" + k);
-  const say = t => { box.msg.textContent = t || ""; };
+  let lastSay = "";
+  // The result of a button shows at the top of the page and also right above the buttons that were pressed.
+  const say = t => { lastSay = t || ""; box.msg.textContent = lastSay; if (root.querySelectorAll) for (const e of root.querySelectorAll(".dc-say")) e.textContent = lastSay; };
+  const sayLine = () => make("p", lastSay, "ac-flag dc-say");
 
   async function call(name, args) {
     const r = await api.rpc(name, args || {});
@@ -68,7 +78,9 @@
     });
     const d = make("div", null, "dc-copy"); d.append(t, b); return d;
   }
-  const time = s => s ? new Date(s).toLocaleString("zh-TW", {hour12: false}) : "";
+  // Taipei time on every item, e.g. 2026/12/19 01:55
+  const time = s => { if (!s) return ""; const d = new Date(s); return isNaN(d) ? String(s) : d.toLocaleString("zh-TW",
+    {timeZone: "Asia/Taipei", hour12: false, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit"}).replace(/\s+/g, " "); };
   const randomKey = () => "web-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
 
   // ------------------------------------------------------------ copy texts for the outside AIs
@@ -201,9 +213,9 @@
     for (const d of list) {
       const who = d.now_speaking ? "，輪到 " + (PEOPLE[d.now_speaking.participant] || d.now_speaking.participant) : "";
       const b = make("button", d.discussion + " " + d.title + "\n" + (STATES[d.state] || d.state) + " · " + MODES[d.mode] + " · 第 " +
-        (d.current_turn || d.turn) + "/" + d.total_turns + " 輪" + who);
+        (d.current_turn || d.turn) + "/" + d.total_turns + " 輪" + who + (d.created_at ? "\n建立 " + time(d.created_at) : ""));
       b.type = "button"; b.dataset.id = d.id;
-      b.addEventListener("click", () => { if (!busy) showDisc(d.id).catch(e => say("讀取失敗" + failText(e))); });
+      b.addEventListener("click", () => { if (!busy) { say(""); showDisc(d.id).catch(e => say("讀取失敗" + failText(e))); } });
       box.list.append(b);
     }
     const pick = list.find(d => d.id === keep) || list.find(d => d.state === "running" || d.state === "checkin" || d.state === "proposed") || list[0];
@@ -218,7 +230,8 @@
     if (!d) { b.append(make("p", "找不到這個討論。", "ac-muted")); return; }
     b.append(make("h4", d.discussion + " " + d.title),
       make("p", (STATES[d.state] || d.state) + " · " + MODES[d.mode] + "模式" + (d.convergent_from ? "（第 " + d.convergent_from + " 輪起收斂）" : "") +
-        " · 第 " + (d.current_turn || d.turn) + "/" + d.total_turns + " 輪 · 已發言 " + d.answered + " 輪，跳過 " + d.skipped + " 輪", "ac-muted"));
+        " · 第 " + (d.current_turn || d.turn) + "/" + d.total_turns + " 輪 · 已發言 " + d.answered + " 輪，跳過 " + d.skipped + " 輪" +
+        (d.created_at ? " · 建立 " + time(d.created_at) : "") + (d.created_by ? " · 由 " + (PEOPLE[d.created_by] || d.created_by) : ""), "ac-muted"));
     if (d.pause_reason) b.append(make("p", "暫停原因：" + d.pause_reason, "ac-flag"));
     if (d.now_speaking) {
       const p = d.now_speaking.participant;
@@ -229,16 +242,21 @@
     const waiting = (d.seat_roles || []).filter(s => EXTERNAL.has(s.participant) && !s.joined_at).map(s => s.participant);
     if (d.state === "checkin") b.append(make("p", "還沒報到：" + [...new Set(waiting)].map(p => PEOPLE[p] || p).join("、") + "。全部報到後才開始第 1 輪。", "ac-flag"));
     const acts = make("p");
-    if (d.state === "proposed") acts.append(button("核准這個討論", async () => { await call("r32_disc_approve", {p_id: d.id}); say("已核准。"); await showDisc(d.id); }, "dc-primary"));
+    b.append(sayLine());
+    if (d.state === "proposed") acts.append(button("核准", async () => { await call("r32_disc_approve", {p_id: d.id}); say("已核准 " + d.discussion + "。"); await load(d.id); }, "dc-primary"),
+      button("拒絕", async () => {
+        if (!confirm("拒絕 " + d.discussion + "？拒絕後不會開始。")) return;
+        await call("r32_disc_control", {p_id: d.id, p_op: "cancel"}); say("已拒絕 " + d.discussion + "。"); await load(d.id);
+      }, "ac-no"));
     if (d.state === "running" || d.state === "checkin") acts.append(button("暫停", async () => { await call("r32_disc_control", {p_id: d.id, p_op: "pause"}); await showDisc(d.id); }));
     if (d.state === "paused") acts.append(button("繼續", async () => { await call("r32_disc_control", {p_id: d.id, p_op: "resume"}); await showDisc(d.id); }));
     if ((d.state === "running" || d.state === "paused") && d.now_speaking) acts.append(button("跳過這一輪", async () => {
       if (!confirm("跳過第 " + d.current_turn + " 輪（" + (PEOPLE[d.now_speaking.participant] || "") + "）？")) return;
       await call("r32_disc_control", {p_id: d.id, p_op: "skip"}); await showDisc(d.id);
     }));
-    if (["proposed", "checkin", "running", "paused"].includes(d.state)) acts.append(button("取消討論", async () => {
+    if (["checkin", "running", "paused"].includes(d.state)) acts.append(button("取消討論", async () => {
       if (!confirm("取消 " + d.discussion + "？取消後不能再繼續。")) return;
-      await call("r32_disc_control", {p_id: d.id, p_op: "cancel"}); await load(d.id);
+      await call("r32_disc_control", {p_id: d.id, p_op: "cancel"}); say("已取消 " + d.discussion + "。"); await load(d.id);
     }, "ac-no"));
     b.append(acts);
     if (d.state !== "cancelled") {
@@ -286,7 +304,7 @@
     }
     if ((d.proposals || []).length) {
       b.append(make("h5", "這個討論提出的 GitHub 寫入"));
-      for (const w of d.proposals) b.append(button(w.label + " " + w.repo + " → " + w.target_branch + "：" + (WSTATES[w.state] || w.state), async () => showWrite(w.id)));
+      for (const w of d.proposals) b.append(button(w.label + " " + w.repo + " → " + w.target_branch + "：" + wstate(w) + (w.created_at ? " · 上傳 " + time(w.created_at) : ""), async () => showWrite(w.id)));
     }
     const ev = make("details"); ev.append(make("summary", "紀錄（最新 50 筆）"));
     for (const e of d.events || []) ev.append(make("p", time(e.at) + " " + e.kind + " " + JSON.stringify(e.detail || {}), "ac-muted"));
@@ -296,7 +314,7 @@
   // ------------------------------------------------------------ GitHub write proposals and targets
   function renderScope() {
     const b = box.scope;
-    b.replaceChildren(make("p", "AI 只能提議寫到下面這些位置。main、master 永遠不能寫，也不能是儲存庫的預設分支；按「同意寫入」前 GitHub 不會有任何改變。", "ac-muted"));
+    b.replaceChildren(make("p", "AI 只能提議寫到下面這些分支。main、master 和預設分支永遠不能寫。你按「同意寫入」前，GitHub 不會改變。", "ac-muted"));
     const rows = scope.map(x => ({...x}));
     const list = make("div");
     const draw = () => {
@@ -329,12 +347,14 @@
     const ps = r.proposals || [];
     if (!ps.length) box.wlist.append(make("p", "沒有寫入提案。", "ac-muted"));
     for (const w of ps) {
-      const b = make("button", w.label + " " + w.repo + " → " + w.target_branch + "\n" + (WSTATES[w.state] || w.state) + " · " + w.files + " 個檔案 · 由 " + w.created_by);
+      const b = make("button", w.label + " " + w.repo + " → " + w.target_branch + "\n" + wstate(w) + "\n" + w.files + " 個檔案 · 由 " + w.created_by +
+        " · 上傳 " + time(w.created_at));
       b.type = "button"; b.dataset.id = w.id;
-      b.addEventListener("click", () => { if (!busy) showWrite(w.id).catch(e => say("讀取失敗" + failText(e))); });
+      if (w.id === keep) b.classList.add("active");
+      b.addEventListener("click", () => { if (!busy) { say(""); showWrite(w.id).catch(e => say("讀取失敗" + failText(e))); } });
       box.wlist.append(b);
     }
-    const pick = ps.find(w => w.id === keep) || ps.find(w => ["proposed", "drafted", "conflict"].includes(w.state));
+    const pick = ps.find(w => w.id === keep) || ps.find(w => ["staged", "proposed", "drafted", "conflict", "failed"].includes(w.state) || stuck(w)) || ps[0];
     if (pick) await showWrite(pick.id); else box.wdetail.replaceChildren();
   }
   async function owner(op, id) {
@@ -343,33 +363,99 @@
     if (r.status === 401) { say("登入已過期，請重新登入後再按一次。"); return null; }
     const body = r.data;
     if (!body) throw Object.assign(new Error("寫入通道"), {status: r.status});
+    if (body.ok && (body.result === null || body.result === undefined)) { say("狀態剛變了（可能另一個視窗也按了），請看下面目前的狀態。"); return null; }
     if (!body.ok) {
       const c = body.error && body.error.code;
       const why = c === "NOT_CONFIGURED" ? "伺服器還沒設定 GitHub 寫入金鑰（部署步驟的 token 那一步）。" :
         c === "FORBIDDEN" ? "這個位置不准寫：" + body.error.message :
-        c === "CONFLICT" ? "狀態已經變了：" + body.error.message + "。請重新整理後再看。" : (body.error && body.error.message) || "失敗";
+        c === "CONFLICT" && /this proposal is (drafted|conflict)/.test(body.error.message) ? "資料庫還沒更新（部署步驟第 1 步 0038），現在不能重跑。" :
+        c === "CONFLICT" && /this proposal is (drafting|merging)/.test(body.error.message) ? "上一步還在處理，請等 2 分鐘再按「重跑」。" :
+        c === "CONFLICT" ? "狀態已經變了：" + body.error.message + "。" : (body.error && body.error.message) || "失敗";
       say(why);
       return null;
     }
     return body.result;
   }
+  // One press of 同意寫入: make the draft branch (if there is no fresh draft yet), then merge it. The diff stays on the page.
+  // The server refuses a target that is not in the allowed list, and answers that like an expired sign-in; check here first.
+  const allowed = w => scope.some(x => x.repo === w.repo && x.branch === w.target_branch);
+  const notAllowedText = w => "「" + w.repo + " → " + w.target_branch + "」不在寫入位置清單裡。先在這頁上面「開放 AI 提議寫入的位置」加入這個分支並按「儲存寫入位置」，再按一次。";
+  async function approveWrite(w) {
+    if (!allowed(w)) { say(notAllowedText(w)); return; }
+    const names = (w.file_list || []).map(f => f.path);
+    const rebuild = w.state !== "drafted" || w.error;
+    if (!confirm("把 " + w.label + " 寫進 " + w.repo + " 的 " + w.target_branch + " 分支？\n" + names.length + " 個檔案：" + names.join("、") +
+      (rebuild ? "\n會先用目前的 " + w.target_branch + " 產生草稿，再直接寫入。" : "") + "\n寫入後要改回只能另外再改。")) return;
+    let r = w;
+    if (rebuild) {
+      say(w.label + " 正在產生草稿…");
+      r = await owner("draft", w.id);
+      if (!r) { await loadWrites(w.id); return; }
+      if (r.state !== "drafted") { say(w.label + " 沒有產生草稿：" + (r.error || r.state) + "。可以按「重跑」再試。"); await loadWrites(w.id); return; }
+    }
+    say(w.label + " 正在寫進 GitHub…");
+    r = await owner("merge", w.id);
+    if (r) say(r.state === "merged" ? w.label + " 已寫進 " + w.target_branch + "（commit " + String(r.merged_sha || "").slice(0, 7) + "）。" :
+      r.state === "conflict" ? w.label + " 和 " + w.target_branch + " 衝突，沒有寫入。按「重跑」用最新分支重做。" :
+      w.label + " 沒有寫入：" + (r.error || r.state) + "。按「重跑」再試。");
+    await loadWrites(w.id);
+  }
+  async function redraft(w) {
+    if (!allowed(w)) { say(notAllowedText(w)); return; }
+    say(w.label + " 正在重新產生草稿…");
+    const r = await owner("draft", w.id);
+    if (r) say(r.state === "drafted" ? w.label + " 草稿好了，請看下面的差異，再按「同意寫入」。" : w.label + " 沒有產生草稿：" + (r.error || r.state) + "。");
+    await loadWrites(w.id);
+  }
   async function showWrite(id) {
     selWrite = id;
+    for (const x of box.wlist.querySelectorAll("button")) x.classList.toggle("active", x.dataset.id === id);
     const w = await call("r32_write_get", {p_id: id});
     const b = box.wdetail;
     b.replaceChildren();
     if (!w) { b.append(make("p", "找不到這個提案。", "ac-muted")); return; }
+    const isStuck = stuck(w);
     b.append(make("h4", w.label + "：" + w.summary),
-      make("p", "寫到 " + w.repo + " 的 " + w.target_branch + " 分支 · " + (WSTATES[w.state] || w.state) + " · 由 " + w.created_by + " 提議" +
-        (w.discussion ? "（" + w.discussion + "）" : "") + " · " + time(w.created_at), "ac-muted"));
-    if (w.error) b.append(make("p", "上次的問題：" + w.error, "ac-flag"));
+      make("p", "狀態：" + wstate(w), "ac-flag"),
+      make("p", "寫到 " + w.repo + " 的 " + w.target_branch + " · 由 " + w.created_by + " 提議" + (w.discussion ? "（" + w.discussion + "）" : "") +
+        " · 上傳 " + time(w.created_at) + (w.updated_at && w.updated_at !== w.created_at ? " · 最後更新 " + time(w.updated_at) : ""), "ac-muted"));
+    if (w.error && !["merged", "rejected"].includes(w.state)) b.append(make("p", "上次的問題：" + w.error, "ac-flag"));
+    if (!["merged", "rejected"].includes(w.state) && !allowed(w)) b.append(make("p", notAllowedText(w), "ac-flag"));
     const files = make("details"); files.append(make("summary", "檔案（" + (w.file_list || []).length + " 個）"));
     for (const f of w.file_list || []) files.append(make("p", f.path + "（" + f.bytes + " bytes）", "ac-muted"));
     b.append(files);
+    b.append(sayLine());
+    const acts = make("p");
+    const canApprove = ["staged", "proposed", "failed", "drafted", "conflict"].includes(w.state);
+    if (canApprove) acts.append(button("同意寫入", () => approveWrite(w), "dc-primary"));
+    if (["failed", "conflict"].includes(w.state) || (w.state === "drafted" && w.error)) acts.append(button("重跑", () => redraft(w)));
+    if (isStuck && w.state === "drafting") acts.append(button("重跑", () => redraft(w)));
+    if (isStuck && w.state === "merging") acts.append(button("重跑", async () => {
+      if (!allowed(w)) { say(notAllowedText(w)); return; }
+      say(w.label + " 正在重新寫入…");
+      const r = await owner("merge", w.id);
+      if (r) say(r.state === "merged" ? w.label + " 已寫進 " + w.target_branch + "（commit " + String(r.merged_sha || "").slice(0, 7) + "）。" :
+        w.label + " 沒有寫入：" + (r.error || r.state) + "。");
+      await loadWrites(w.id);
+    }));
+    if (canApprove) acts.append(button("拒絕", async () => {
+      if (!confirm("拒絕 " + w.label + "？不會寫進 GitHub。" + (w.draft_sha ? "草稿分支會一起刪掉。" : ""))) return;
+      const r = await owner("reject", w.id);
+      if (r) say(w.label + " 已拒絕。");
+      await loadWrites(w.id);
+    }, "ac-no"));
+    if (["drafting", "merging"].includes(w.state) && !isStuck) {
+      acts.append(make("span", "處理中，30 秒後自動再看一次。", "ac-muted"));
+      // look again by itself (once per view) so a finished or stuck step shows without pressing anything
+      setTimeout(() => { if (selWrite === w.id && !busy && loaded) loadWrites(w.id).catch(() => {}); }, 30000);
+    }
+    b.append(acts);
+    if (w.state === "merged") b.append(make("p", "已在 " + time(w.decided_at) + " 寫入，commit " + w.merged_sha + "。", "ac-muted"));
+    if (w.state === "rejected" && w.decided_at) b.append(make("p", "已在 " + time(w.decided_at) + " 拒絕。", "ac-muted"));
     const diff = w.diff;
     if (diff && Array.isArray(diff.files)) {
-      b.append(make("h5", "差異（草稿分支 " + w.draft_branch + " 對 " + w.target_branch + "）：+" + diff.additions + " −" + diff.deletions +
-        (diff.total_files > diff.files.length ? "，只顯示前 " + diff.files.length + " 個檔案" : "")));
+      b.append(make("h5", (w.state === "failed" ? "上一次的草稿差異（舊）" : "差異") + "（草稿分支 " + w.draft_branch + " 對 " + w.target_branch + "）：+" +
+        diff.additions + " −" + diff.deletions + (diff.total_files > diff.files.length ? "，只顯示前 " + diff.files.length + " 個檔案" : "")));
       for (const f of diff.files) {
         const d = make("details");
         d.append(make("summary", f.filename + "（" + f.status + "，+" + f.additions + " −" + f.deletions + "）"),
@@ -377,32 +463,9 @@
         d.open = diff.files.length <= 3;
         b.append(d);
       }
-    } else if (["proposed", "failed", "conflict"].includes(w.state)) {
-      b.append(make("p", "還沒有差異。按「產生草稿」會在 GitHub 開一個草稿分支 " + w.draft_branch + "（不動 " + w.target_branch + "），再把差異顯示在這裡。", "ac-muted"));
+    } else if (canApprove) {
+      b.append(make("p", "還沒有差異。按「同意寫入」會先在 GitHub 開草稿分支 " + w.draft_branch + "，再寫進 " + w.target_branch + "。", "ac-muted"));
     }
-    const acts = make("p");
-    if (["proposed", "failed", "conflict", "drafted"].includes(w.state)) acts.append(button(w.state === "drafted" ? "重新產生草稿" : "產生草稿", async () => {
-      say("正在產生草稿…");
-      const r = await owner("draft", w.id);
-      if (r) say(r.state === "drafted" ? "草稿已產生，請看下面的差異。" : "沒有產生草稿：" + (r.error || r.state));
-      await loadWrites(w.id);
-    }));
-    if (w.state === "drafted" && diff) acts.append(button("同意寫入", async () => {
-      if (!confirm("確定把 " + w.label + " 寫進 " + w.repo + " 的 " + w.target_branch + " 分支？\n檔案：" + (w.file_list || []).map(f => f.path).join("、") + "\n寫入後要改回只能另外再改。")) return;
-      say("正在寫入…");
-      const r = await owner("merge", w.id);
-      if (r) say(r.state === "merged" ? "已寫入 " + w.target_branch + "（commit " + String(r.merged_sha || "").slice(0, 7) + "），草稿分支已刪除。" :
-        r.state === "conflict" ? "和 " + w.target_branch + " 有衝突，沒有寫入。可以按「產生草稿」用最新的分支重做。" : "沒有寫入：" + (r.error || r.state));
-      await loadWrites(w.id);
-    }, "dc-primary"));
-    if (!["merged", "rejected", "drafting", "merging"].includes(w.state)) acts.append(button("拒絕", async () => {
-      if (!confirm("拒絕 " + w.label + "？" + (w.draft_sha ? "草稿分支會一起刪掉。" : ""))) return;
-      const r = await owner("reject", w.id);
-      if (r) say("已拒絕。");
-      await loadWrites(w.id);
-    }, "ac-no"));
-    if (w.state === "merged") b.append(make("p", "已在 " + time(w.decided_at) + " 寫入，commit " + w.merged_sha + "。", "ac-muted"));
-    b.append(acts);
   }
 
   // ------------------------------------------------------------ load and sign-in

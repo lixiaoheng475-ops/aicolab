@@ -22,13 +22,16 @@
     if (cls) e.className = cls;
     return e;
   };
-  const STATES = {queued: "排隊中", running: "執行中", review: "已完成，待你審閱", hold: "停住待查",
-    cancelled: "已取消", done: "已審閱完成"};
+  // Every state says what it is and, when Hank has something to do, what to press.
+  const STATES = {queued: "排隊中，會自動開始", running: "執行中，等它跑完", review: "跑完了，等你審閱：採納、退回再跑或不採用",
+    hold: "停住了：按「重跑這一輪」或「取消任務」", cancelled: "已取消（完成）", done: "已審閱完成"};
   const ACTORS = {Codex: "Codex", ClaudeCode: "Claude Code"};
   let selected = null;
   let busy = false;
   let loadedOnce = false;
-  const say = text => { $("ac-msg").textContent = text || ""; };
+  // The result of a button shows at the top of the page and also next to the place that was pressed.
+  const say = text => { $("ac-msg").textContent = text || ""; for (const e of document.querySelectorAll(".ac-say")) e.textContent = text || ""; };
+  const sayLine = () => make("p", $("ac-msg").textContent, "ac-flag ac-say");
 
   async function call(name, args) {
     const r = await api.rpc(name, args || {});
@@ -51,9 +54,9 @@
   }
   const DECISIONS = {accepted: "已採納", rejected: "不採用"};
   function stateLabel(t, awaiting) {
-    if (awaiting.has(t.id)) return "等你核准才會開始";
+    if (awaiting.has(t.id)) return "等你核准：到「待辦」按「核准執行」或「不核准」";
     let s = STATES[t.state] || t.state;
-    if (t.state === "review" && DECISIONS[t.owner_decision]) s = "已完成，" + DECISIONS[t.owner_decision];
+    if (t.state === "review" && DECISIONS[t.owner_decision]) s = "跑完了，" + DECISIONS[t.owner_decision] + "（完成）";
     if (t.paused && (t.state === "queued" || t.state === "running")) s += "（已暫停）";
     if (t.archived) s += "（已封存）";
     return s;
@@ -151,7 +154,8 @@
   function fmtTime(t) {
     if (!t) return "";
     const d = new Date(t);
-    return isNaN(d) ? String(t) : d.toLocaleString("zh-TW", {hour12: false});
+    return isNaN(d) ? String(t) : d.toLocaleString("zh-TW", {timeZone: "Asia/Taipei", hour12: false,
+      year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit"}).replace(/\s+/g, " ");
   }
   function limitsSummary(lim, turns) {
     if (!lim) return "";
@@ -351,12 +355,13 @@
   function renderApprovals(list) {
     const box = $("ac-approve");
     box.replaceChildren();
-    if (!list.length) return empty(box);
+    if (!list.length) { empty(box); box.append(sayLine()); return; }
+    box.append(sayLine());
     for (const x of list) {
       const item = make("article", undefined, "ac-item");
       item.append(make("b", x.title),
         make("p", (x.from || "") + (x.label ? "（" + x.label + "）" : "") + " 建立 · 專案 " + x.project +
-          " · " + x.turns + " 輪 · " + x.created_at, "ac-muted"),
+          " · " + x.turns + " 輪 · 上傳 " + fmtTime(x.created_at), "ac-muted"),
         make("pre", x.goal));
       const settings = make("p", "", "ac-muted");
       const modelBox = make("div");
@@ -385,7 +390,8 @@
 
   function renderReviews(box, list, fn, actions, render) {
     box.replaceChildren();
-    if (!list.length) return empty(box);
+    if (!list.length) { empty(box); box.append(sayLine()); return; }
+    box.append(sayLine());
     for (const x of list) {
       const item = make("article", undefined, "ac-item");
       render(item, x);
@@ -393,7 +399,7 @@
       reason.placeholder = "理由（選填）";
       item.append(reason, ...actions.map(([text, action]) => button(text, async () => {
         await call(fn, {...x._id, p_action: action, p_reason: reason.value || "owner " + action});
-        await load("已記錄。", selected);
+        await load("已記錄「" + text + "」。", selected);
       }, action === "rejected" ? "ac-no" : undefined)));
       box.append(item);
     }
@@ -494,15 +500,17 @@
     // the planned round count; d.turns is the list of rounds
     const planned = typeof row.turns === "number" ? row.turns : (typeof d.planned_turns === "number" ? d.planned_turns : null);
     box.replaceChildren(
-      make("small", d.id + " · 專案 " + d.project + " · " + stateLabel(row, awaiting)),
-      make("h3", d.title));
+      make("small", d.id + " · 專案 " + d.project + (row.created_at ? " · 建立 " + fmtTime(row.created_at) : "")),
+      make("h3", d.title),
+      make("p", "狀態：" + stateLabel(row, awaiting), "ac-flag"),
+      sayLine());
     if (d.state === "review" && !(d.owner_review && d.owner_review.decision)) box.append(make("p",
       "AI 已跑完全部輪次。下面是 AI 的研究意見，還不是決定，請你審閱。", "ac-flag"));
     const info = await roundInfo(id);
     if (selected !== id) return;
     if (info && info.state === "hold") {
       box.append(make("p", "停住的原因：" + (info.hold_reason || "沒有記錄原因（可能是不明錯誤，整個佇列也會停）"), "ac-flag"),
-        button("重試這一輪", async () => {
+        button("重跑這一輪", async () => {
           if (!confirm("讓「" + d.title + "」重跑停住的那一輪？今天的輪數會先還回來，重跑時再算。")) return;
           const ok = await call("r32_auto_retry", {p_job: id});
           await load(ok === true ? "已排回佇列。" : "任務狀態已變，沒有重試。請核對。", id);
@@ -517,6 +525,10 @@
         catch (e) { await load("沒有取消" + failText(e) + "。任務狀態可能剛改變（例如開始跑下一輪），請看任務目前的狀態。", id); return; }
         await load(r && r.changed === false ? "這筆任務本來就是已取消。" : "已取消任務，資料都保留。", id);
       }, "ac-no"));
+    } else if (info && info.state === "running" && row.state === "hold") {
+      // 0038: the list shows "hold" when the Worker's lease ran out, but the database still says running until the Worker
+      // checks in again; 重跑 and 取消 only work after that, so say so instead of showing buttons that would fail.
+      box.append(make("p", "Worker 沒有回報（筆電可能關了或斷線）。筆電上的 Worker 開著時，這筆會自動變成「停住了」，再按「重跑這一輪」或「取消任務」。", "ac-flag"));
     } else if (info && info.state === "running") {
       box.append(make("p", "這一輪正在跑，現在不能取消。等這一輪跑完或停住後，這裡會出現「取消任務」。", "ac-muted"));
     }
@@ -555,7 +567,7 @@
     const mine = pendingMessages.filter(m => m.task_id === id);
     if (mine.length) {
       box.append(make("h4", "AI 留言（待你審核，見上方「待審討論訊息」）"));
-      for (const m of mine) box.append(make("small", m.from + " · " + m.created_at, "ac-muted"), make("pre", m.body));
+      for (const m of mine) box.append(make("small", m.from + " · 上傳 " + fmtTime(m.created_at), "ac-muted"), make("pre", m.body));
     }
   }
 
@@ -578,11 +590,11 @@
       renderApprovals(tasksWaiting);
       renderReviews($("ac-messages"), messages.map(m => ({...m, _id: {p_message: m.id}})), "r32_mcp_message_review",
         [["採納", "accepted"], ["不採納", "rejected"]], (item, m) => item.append(
-          make("p", m.from + " · 任務 " + m.task_id + " · " + m.created_at, "ac-muted"), make("pre", m.body),
+          make("p", m.from + " · 任務 " + m.task_id + " · 上傳 " + fmtTime(m.created_at), "ac-muted"), make("pre", m.body),
           make("p", m.evidence ? "證據：" + m.evidence : "", "ac-muted")));
       renderReviews($("ac-memory"), memory.map(m => ({...m, _id: {p_memory: m.id}})), "r32_mcp_memory_review",
         [["核准", "approved"], ["退回", "returned"], ["拒絕", "rejected"]], (item, m) => item.append(
-          make("b", m.project + " / " + m.key + " v" + m.version), make("p", m.from + " · " + m.created_at, "ac-muted"),
+          make("b", m.project + " / " + m.key + " v" + m.version), make("p", m.from + " · 上傳 " + fmtTime(m.created_at), "ac-muted"),
           make("pre", m.body), make("p", "證據：" + m.evidence, "ac-muted"),
           make("p", m.rationale ? "理由：" + m.rationale : "", "ac-muted")));
     }
@@ -596,8 +608,8 @@
     nav.replaceChildren();
     if (!lastList.length) nav.append(make("p", list ? "沒有 AI 任務" : "無法讀取", "ac-muted"));
     const addTask = t => {
-      const b = make("button", t.title + "\n" + t.project + " · " + stateLabel(t, awaiting) + " · " +
-        Math.max(0, (t.next_turn || 1) - 1) + "/" + t.turns + " 輪");
+      const b = make("button", t.title + "\n" + stateLabel(t, awaiting) + "\n" + t.project + " · " +
+        Math.max(0, (t.next_turn || 1) - 1) + "/" + t.turns + " 輪" + (t.created_at ? " · 建立 " + fmtTime(t.created_at) : ""));
       b.type = "button";
       b.dataset.id = t.id;
       b.addEventListener("click", () => showDetail(t.id, awaiting, messages));
