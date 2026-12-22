@@ -10,6 +10,8 @@
 // 0037: Hank's review of a finished task: 採納結論 (saved as owner-approved memory), 退回再跑 (even number of extra
 // rounds, 2 by default), 不採用, 封存 and 顯示已封存. Before 0037 the task has no owner_review field and none of
 // this shows.
+// 0039: 設定 > 建任務規則 shows the task rules from the database (public.r32_task_rules), the same list AI clients get from
+// get_context. Before 0039 it says the database is not updated yet; nothing else changes.
 (() => {
   if (typeof client === "undefined" || !client) return;
   const api = client;
@@ -302,6 +304,18 @@
     box.append(det);
   }
 
+  // ---------- 0039: task rules (the same list AI clients read in get_context) ----------
+  async function renderTaskRules() {
+    const box = $("ac-task-rules");
+    if (!box) return;
+    let list;
+    try { list = await call("r32_task_rules"); } catch (e) { box.replaceChildren(make("p", "資料庫還沒更新（0039），規則還看不到" + failText(e), "ac-muted")); return; }
+    box.replaceChildren(make("p", "ChatGPT、Claude 建 AI 任務時要照這些規則；AI 呼叫 get_context 會讀到同一份。違反第 1～3 條的任務在建立時就會被拒絕，不會排進佇列。", "ac-muted"));
+    const ol = make("ol");
+    for (const r of Array.isArray(list) ? list : []) ol.append(make("li", r));
+    box.append(ol);
+  }
+
   // ---------- 0032: shared protocol area ----------
   const AIS = [["Codex", "Codex"], ["ClaudeCode", "Claude Code"], ["ChatGPT", "ChatGPT"], ["Claude", "Claude 網頁版"]];
   function protocolForm(p) {
@@ -582,6 +596,7 @@
     try { list = await call("r32_auto_list"); } catch (e) { problems.push("任務清單" + failText(e)); }
     await renderSettings();
     if (!loadedOnce) await renderProtocols();
+    if (!loadedOnce) await renderTaskRules();
     const tasksWaiting = inbox ? inbox.tasks_awaiting_approval || [] : [];
     const memory = inbox ? inbox.memory_pending || [] : [];
     const messages = inbox ? inbox.messages_pending || [] : [];
@@ -633,7 +648,7 @@
 
   function clearAll() {
     selected = null; lastList = []; archivedList = [];
-    for (const id of ["ac-approve", "ac-messages", "ac-memory", "ac-list", "ac-detail", "ac-settings", "ac-protocols"]) if ($(id)) $(id).replaceChildren();
+    for (const id of ["ac-approve", "ac-messages", "ac-memory", "ac-list", "ac-detail", "ac-settings", "ac-protocols", "ac-task-rules"]) if ($(id)) $(id).replaceChildren();
     loadedOnce = false;
     $("ac-counts").textContent = "";
     say("");
