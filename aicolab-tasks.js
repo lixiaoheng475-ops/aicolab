@@ -387,6 +387,7 @@
       const limBox = make("div");
       item.append(limBox);
       roundInfo(x.task_id).then(info => limitsEditor(limBox, x.task_id, info, x.turns));
+      if (window.aicolabLinks) aicolabLinks.approval(item, x.task_id);
       item.append(
         button("核准執行", async () => {
           if (!confirm("核准「" + x.title + "」？核准後 Codex 和 Claude Code 會開始輪流執行。\n" + settings.textContent)) return;
@@ -548,6 +549,7 @@
     }
     if (info && ["queued", "running", "hold"].includes(info.state)) limitsEditor(box, id, info, planned);
     else if (info && info.limits) box.append(make("p", limitsSummary(info.limits, planned), "ac-muted"));
+    if (window.aicolabLinks) aicolabLinks.task(box, d, {state: info ? info.state : d.state, paused: !!row.paused, awaiting: awaiting.has(id), next: row.next_turn, reload: t => load(t, id)});
     box.append(make("h4", "研究目標"), make("pre", d.goal));
     const inputs = make("details");
     inputs.append(make("summary", "可用資料（展開）"), make("pre", d.inputs));

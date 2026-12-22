@@ -182,10 +182,12 @@
     const addPhase = () => { const r = roleRow("phase", phases.length); phases.push(r); phaseBox.append(r.row); };
     addSeat(); addSeat();
     let key = randomKey();
+    const refs = window.aicolabLinks ? aicolabLinks.picker() : null;
     f.append(make("h4", "開新討論"),
       field("標題", title), field("題目（要討論什麼）", topic), field("給大家的資料（可空白）", inputs),
       field("專案代號（英數字，snatch 代表舉重抓取程式；題目寫出 GitHub 儲存庫時 Codex、Claude Code 可唯讀看程式）", project),
       field("模式", mode), field("總輪數（每個座位講一次算一輪）", turns),
+      refs ? refs.el : "",
       make("h5", "座位（照順序輪流；同一個 AI 可以坐好幾個座位，就是自己跟自己辯）"), seatBox,
       button("加一個座位", async () => { if (seats.length < 12) addSeat(); }),
       make("h5", "階段（可不填）：某幾輪大家都改用同一個角色"), phaseBox, button("加一個階段", async () => { if (phases.length < 10) addPhase(); }),
@@ -197,9 +199,10 @@
           seats: seats.map(s => s.read()), phases: phases.map(p => p.read()).filter(p => p.from_turn || p.to_turn), idempotency_key: key};
         if (!spec.title || !spec.topic) { say("標題和題目都要填。"); return; }
         const d = await call("r32_disc_create", {p_spec: spec});
+        const bad = refs ? await refs.attach(d.id) : [];
         key = randomKey();
         f.hidden = true;
-        say("已建立 " + d.discussion + "。" + (d.state === "checkin" ? "下面有要貼給外部 AI 的加入文字。" : ""));
+        say("已建立 " + d.discussion + "。" + (d.state === "checkin" ? "下面有要貼給外部 AI 的加入文字。" : "") + (bad.length ? "這些引用沒有加上：" + bad.join("、") + "，請在下面「引用的研究資料」再加一次。" : ""));
         await load(d.id);
       }, "dc-primary"));
   }
@@ -280,6 +283,7 @@
         await call("r32_disc_interject", {p_id: d.id, p_text: t.value.trim()}); say("已送出，下一位發言者會先回答。"); await showDisc(d.id);
       }));
     }
+    if (window.aicolabLinks) aicolabLinks.disc(b, d);
     const ext = [...new Set((d.seat_roles || []).map(s => s.participant).filter(p => EXTERNAL.has(p)))];
     const jd = make("details"); jd.append(make("summary", "要貼給外部 AI 的文字"), joinTexts(d.discussion, ext));
     if (d.state === "checkin" && ext.length) jd.open = true;
@@ -300,6 +304,7 @@
       if ((t.new_directions || []).length) item.append(make("p", "新方向：" + t.new_directions.map((x, n) => "T" + t.turn + "-" + (n + 1) + " " + x).join("；"), "ac-muted"));
       if (t.most_promising) item.append(make("p", "最有希望：" + t.most_promising, "ac-muted"));
       const full = make("details"); full.append(make("summary", "全文"), make("pre", t.body)); item.append(full);
+      if (window.aicolabLinks) aicolabLinks.turn(item, b, d, t);
       b.append(item);
     }
     if ((d.proposals || []).length) {
