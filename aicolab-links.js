@@ -146,7 +146,7 @@
     },
     // 開新討論: choose references before it is made; attach(id) adds them
     picker() {
-      const el = make("div"); const picked = new Set();
+      const el = make("div", null, "al-links"); const picked = new Set();
       el.append(make("h5", "引用的研究資料（可不選）"));
       call("r32_links_choices").then(c => {
         if (!c.length) { el.append(make("p", "還沒有可以引用的討論或任務。", "ac-muted")); return; }

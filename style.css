@@ -128,3 +128,8 @@ main[data-ui-tab] #aicolab,main[data-ui-tab] #aicolab-discuss{margin-top:0;margi
 pre[data-ui-clamp]{max-height:3.3em;overflow:hidden;border-bottom:2px dashed #b6c4cc}
 /* 0038: result line next to the buttons; hidden when empty */
 .ac-say:empty,.dc-say:empty{display:none}
+/* 引用的研究資料：一筆一列，不再擠成兩欄 */
+.al-links,.al-links div{display:block}
+.al-links b{display:block;font-size:16px;line-height:1.5;margin:0 0 4px}
+.al-links p{margin:0 0 8px}
+.al-links input[type=checkbox]{display:inline-block;width:auto;min-height:0;margin:0 6px 0 0}
